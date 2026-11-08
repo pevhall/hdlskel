@@ -11,4 +11,4 @@ hdldepends hdldepends.toml --top-entity=$TOP --top-vhdl-lib=hdlskel -o compile-o
 
 export PYTHONPATH="$PYTHONPATH:$SCRIPT_DIR"
 
-hdlworkflow nvc $TOP compile_order.txt --cocotb=test_skmap_module $@ --pythonpath=$SCRIPT_DIR -g SKMAP_ID="ABCDEFGH" -g SKMAP_VER_MAJOR=5 -g SKMAP_VER_MINOR=6 -g BASE_ADDR=0 -g RAMFACE_ADDR_W=8 -g RAMFACE_DATA_W=32 -g REGS_VAR_LEN=8
+hdlworkflow --work=hdlskel nvc $TOP compile_order.txt --cocotb=test_skmap_module $@ --pythonpath=$SCRIPT_DIR -g SKMAP_ID="ABCDEFGH" -g SKMAP_VER_MAJOR=5 -g SKMAP_VER_MINOR=6 -g BASE_ADDR=0 -g RAMFACE_ADDR_W=8 -g RAMFACE_DATA_W=32 -g REGS_VAR_LEN=8

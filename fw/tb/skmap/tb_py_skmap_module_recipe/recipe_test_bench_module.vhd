@@ -3,7 +3,7 @@
 --    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 --    * Using HDLSkel SkMap v1.1.2
 --    * For recipe_test_bench_module TBRecip v1
---    * Checksum AAA8
+--    * Checksum 6821
 --------------------------------------------------------------------------------
 
 
@@ -15,6 +15,7 @@ use hdlskel.skmap_recipe_functions_pkg.all;
 package recipe_test_bench_module_ipkg is
 
 
+    constant INT_1 : integer := 1;
     constant INT_2 : integer := 2;
     constant INT_16 : integer := (INT_2 * 8);
     constant INT_11 : integer := 11;
@@ -98,6 +99,8 @@ entity recipe_test_bench_module is
     bit_ro_clear_o : out std_ulogic;
     bit_ro_i : in std_ulogic; --! Flag single
     bit_wt_o : out std_ulogic; --! Flag single
+    reg_u32_o : out unsigned(32-1 downto 0); --! 32 bit with a value of the recipe
+    reg_s16_o : out signed(16-1 downto 0); --! negative value of the recipe
     ctrl_flag_0_o : out std_ulogic; --! ctrl_flag 0
     ctrl_flag_8_o : out std_ulogic; --! ctrl_flag 8
     ctrl_flag_16_vec_o : out std_ulogic_vector(5-1 downto 0); --! ctrl_flag_vec 16
@@ -224,6 +227,8 @@ architecture rtl of recipe_test_bench_module is
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>1, BYTE_ALIGN=>BYTE_ALIGN); -- bit_bool_wt
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>1, BYTE_ALIGN=>BYTE_ALIGN); -- bit_ro
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>1, BYTE_ALIGN=>BYTE_ALIGN); -- bit_wt
+    skmap_map_acc_byte_inc(byte_idx, VAL_W=>32, BYTE_ALIGN=>BYTE_ALIGN); -- reg_u32
+    skmap_map_acc_byte_inc(byte_idx, VAL_W=>16, BYTE_ALIGN=>BYTE_ALIGN); -- reg_s16
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>21, BYTE_ALIGN=>BYTE_ALIGN); -- ctrl_flags
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>RO_VAL_W, BYTE_ALIGN=>BYTE_ALIGN, VEC_LEN=>RO_LEN); -- regs_ro
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>RW_VAL_W, BYTE_ALIGN=>BYTE_ALIGN, VEC_LEN=>RW_LEN); -- regs_rw
@@ -245,9 +250,11 @@ architecture rtl of recipe_test_bench_module is
   begin
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>1, BYTE_ALIGN=>BYTE_ALIGN); -- bit_bool_rc
     skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>to_slv(BIT_BOOL_RW_INIT), BYTE_ALIGN=>BYTE_ALIGN);
-    skmap_map_acc_byte_inc(byte_idx, VAL_W=>1, BYTE_ALIGN=>BYTE_ALIGN); -- bit_bool_wt
+    skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>1, w_i=>1, signed_i=>FALSE, BYTE_ALIGN=>BYTE_ALIGN);
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>1, BYTE_ALIGN=>BYTE_ALIGN); -- bit_ro
-    skmap_map_acc_byte_inc(byte_idx, VAL_W=>1, BYTE_ALIGN=>BYTE_ALIGN); -- bit_wt
+    skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>(INT_1), w_i=>1, signed_i=>FALSE, BYTE_ALIGN=>BYTE_ALIGN);
+    skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>1, w_i=>32, signed_i=>TRUE, BYTE_ALIGN=>BYTE_ALIGN);
+    skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>-5, w_i=>16, signed_i=>TRUE, BYTE_ALIGN=>BYTE_ALIGN);
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>21, BYTE_ALIGN=>BYTE_ALIGN); -- ctrl_flags
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>RO_VAL_W, BYTE_ALIGN=>BYTE_ALIGN, VEC_LEN=>RO_LEN); -- regs_ro
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>RW_VAL_W, BYTE_ALIGN=>BYTE_ALIGN, VEC_LEN=>RW_LEN); -- regs_rw
@@ -279,7 +286,7 @@ begin
   generic map (
     SKMAP_ID           => "TBRecip",
     SKMAP_VERSION      => 1,
-    SKMAP_CHECKSUM     => 16#AAA8#,
+    SKMAP_CHECKSUM     => 16#6821#,
     SKMAP_KIDS         => SKMAP_KIDS,
     SKMAP_VEC_EXTERNAL_MEM => SKMAP_VEC_EXTERNAL_MEM,
     SKMAP_BYTE_ALIGN   => SKMAP_BYTE_ALIGN,
@@ -317,6 +324,8 @@ begin
     variable bit_bool_wt_v : std_ulogic_vector(1-1 downto 0);
     variable bit_bool_wt_trigger_v : std_ulogic;
     variable bit_wt_v : std_ulogic_vector(1-1 downto 0);
+    variable reg_u32_v : std_ulogic_vector(32-1 downto 0);
+    variable reg_s16_v : std_ulogic_vector(16-1 downto 0);
     variable ctrl_flags_v : std_ulogic_vector(21-1 downto 0);
     variable regs_rw_v : vec_slv_t(0 to RW_LEN-1)(RW_VAL_W-1 downto 0);
     variable temp_v : std_ulogic_vector(16-1 downto 0);
@@ -337,6 +346,8 @@ begin
     skmap_map_acc_wt_var(regs_var_rd_data, regs_var_wr_data, regs_var_wr_wren, byte_idx_v, bit_bool_wt_v, bit_bool_wt_trigger_v, BYTE_ALIGN=>BYTE_ALIGN);
     skmap_map_acc_rc(regs_var_rd_data, regs_var_wr_wren, byte_idx_v, to_slv(bit_ro_i), bit_ro_clear_o, BYTE_ALIGN=>BYTE_ALIGN);
     skmap_map_acc_rw_var(regs_var_rd_data, regs_var_wr_data, byte_idx_v, bit_wt_v, BYTE_ALIGN=>BYTE_ALIGN);
+    skmap_map_acc_rw_var(regs_var_rd_data, regs_var_wr_data, byte_idx_v, reg_u32_v, BYTE_ALIGN=>BYTE_ALIGN);
+    skmap_map_acc_rw_var(regs_var_rd_data, regs_var_wr_data, byte_idx_v, reg_s16_v, BYTE_ALIGN=>BYTE_ALIGN);
     skmap_map_acc_rw_var(regs_var_rd_data, regs_var_wr_data, byte_idx_v, ctrl_flags_v, BYTE_ALIGN=>BYTE_ALIGN);
     skmap_map_acc_ro(regs_var_rd_data, byte_idx_v, to_vec_slv(regs_ro_i), BYTE_ALIGN=>BYTE_ALIGN);
     skmap_map_acc_rw_var(regs_var_rd_data, regs_var_wr_data, byte_idx_v, regs_rw_v, BYTE_ALIGN=>BYTE_ALIGN);
@@ -355,6 +366,8 @@ begin
     bit_bool_wt_trigger_o <= bit_bool_wt_trigger_v;
     bit_bool_wt_o <= to_sl(bit_bool_wt_v);
     bit_wt_o <= to_sl(bit_wt_v);
+    reg_u32_o <= unsigned(reg_u32_v);
+    reg_s16_o <= signed(reg_s16_v);
     ctrl_flag_0_o <= ctrl_flags_v(0);
     ctrl_flag_8_o <= ctrl_flags_v(8);
     ctrl_flag_16_vec_o <= ctrl_flags_v(5 -1 + 16 downto 16);

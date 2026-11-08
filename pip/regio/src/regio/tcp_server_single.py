@@ -86,18 +86,26 @@ class RegioTcpServer:
 
             else:
                 # Read request (flag_we == 0)
-                rd_data = await self.regio.read(rqst_head.addr, rqst_head.size)
-                if not isinstance(rd_data, (bytes, bytearray)):
-                    raise TypeError("Regio.read must return bytes")
-                if len(rd_data) != rqst_head.size:
-                    # Reply with the error flag set (the size in the reply
-                    # head always echoes the request, the client checks it),
-                    # instead of raising and dropping the connection.
-                    print(f"Regio.read returned {len(rd_data)} bytes but requested {rqst_head.size}")
+                flag_error = False
+                try:
+                    rd_data = await self.regio.read(rqst_head.addr, rqst_head.size)
+                except Exception as e:  # a device that can not do the read is
+                    # answered with the error flag, the connection stays open
+                    # (the client asked for a reply, it gets one, with no
+                    # payload)
+                    print(f"Read of {rqst_head.size} B at 0x{rqst_head.addr:x} failed: {e}")
                     flag_error = True
                     rd_data = b""
                 else:
-                    flag_error = False
+                    if not isinstance(rd_data, (bytes, bytearray)):
+                        raise TypeError("Regio.read must return bytes")
+                    if len(rd_data) != rqst_head.size:
+                        # Reply with the error flag set (the size in the reply
+                        # head always echoes the request, the client checks it),
+                        # instead of raising and dropping the connection.
+                        print(f"Regio.read returned {len(rd_data)} bytes but requested {rqst_head.size}")
+                        flag_error = True
+                        rd_data = b""
 
                 rply_head = RplyHead(
                     flag_error = flag_error,

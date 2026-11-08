@@ -79,6 +79,12 @@ sim = HdlWorkflow(
            "BIT_BOOL_RW_INIT='1'",
            "REGS_WT_INIT=15",
     ],
+        # `work` is the default library of the simulator (the `--work` of nvc): the
+        # design refers to the files of hdldepends.toml as `work.*`, so the default
+        # library of the simulation has to be hdlskel too. Left to the nvc default
+        # an old `work` library in the build directory is elaborated instead, which
+        # simulates stale code without any error about it.
+        work      = LIB,
     libraries = LIB,
     cocotb=f'test_skmap_module_recipe',
     pythonpaths=[script_dir]

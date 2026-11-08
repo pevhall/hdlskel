@@ -211,15 +211,28 @@ class RegioTcpServer:
                 await self.regio.write(rqst_head.addr, payload)
             else:
                 # read request (flag_we == 0)
-                rd_data = await self.regio.read(rqst_head.addr, rqst_head.size)
-                if not isinstance(rd_data, (bytes, bytearray)):
-                    raise TypeError("Regio.read must return bytes")
-                if len(rd_data) != rqst_head.size:
-                    # treat mismatch as error
+                flag_error = False
+                try:
+                    rd_data = await self.regio.read(rqst_head.addr, rqst_head.size)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:  # noqa: BLE001 - a device that can not
+                    # do the read is answered with the error flag, it is not a
+                    # reason to drop the connection: the client asked for a
+                    # reply and gets one (with no payload)
+                    print(f"Read of {rqst_head.size} B at 0x{rqst_head.addr:x} "
+                          f"failed: {e}")
                     flag_error = True
                     rd_data = b""
                 else:
-                    flag_error = False
+                    if not isinstance(rd_data, (bytes, bytearray)):
+                        raise TypeError("Regio.read must return bytes")
+                    if len(rd_data) != rqst_head.size:
+                        # treat mismatch as error
+                        print(f"Regio.read returned {len(rd_data)} bytes but "
+                              f"requested {rqst_head.size}")
+                        flag_error = True
+                        rd_data = b""
                 rply_head = RplyHead(
                     flag_error = flag_error,
                     size = rqst_head.size,

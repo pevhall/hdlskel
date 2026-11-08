@@ -3,7 +3,7 @@
 //    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 //    * Using HDLSkel SkMap v1.1.2
 //    * For recipe_test_bench_module TBRecip v1
-//    * Checksum 0xAAA8
+//    * Checksum 0x6821
 //-------------------------------------------------------------------------------
 #pragma once
 #include "hdlskel/skmap/basic_types.hpp"
@@ -27,7 +27,7 @@ public:
         return id;
     };
     constexpr static version_t   class_version   = 1;
-    constexpr static checksum_t  class_checksum  = 0xAAA8;
+    constexpr static checksum_t  class_checksum  = 0x6821;
 
     std::string        name()     const override { return RecipeTestBenchModule::class_name(); }
     id_t        id()       const override { return RecipeTestBenchModule::class_id(); }
@@ -40,6 +40,7 @@ public:
     std::string skmap_ver_str() const override { return "v1.1.2"; }
 
     static bool registered;
+    int INT_1() const { return 1; }
     int INT_2() const { return 2; }
     int INT_16() const { return (INT_2() * 8); }
     int INT_11() const { return 11; }
@@ -120,6 +121,18 @@ public:
     uint_t bit_wt_read() { return m_var_bit_wt->read_uint(); }
     void bit_wt_write_cached( uint_t value ) { m_var_bit_wt->write_uint_cached(value); }
     void bit_wt_write( uint_t value ) { m_var_bit_wt->write_uint(value); }
+    //reg_u32: 32 bit with a value of the recipe
+    std::shared_ptr<Reg> reg_u32_inst() const { return m_var_reg_u32; }
+    uint_t reg_u32_read_cached() const { return m_var_reg_u32->read_uint_cached(); }
+    uint_t reg_u32_read() { return m_var_reg_u32->read_uint(); }
+    void reg_u32_write_cached( uint_t value ) { m_var_reg_u32->write_uint_cached(value); }
+    void reg_u32_write( uint_t value ) { m_var_reg_u32->write_uint(value); }
+    //reg_s16: negative value of the recipe
+    std::shared_ptr<Reg> reg_s16_inst() const { return m_var_reg_s16; }
+    sint_t reg_s16_read_cached() const { return m_var_reg_s16->read_sint_cached(); }
+    sint_t reg_s16_read() { return m_var_reg_s16->read_sint(); }
+    void reg_s16_write_cached( sint_t value ) { m_var_reg_s16->write_sint_cached(value); }
+    void reg_s16_write( sint_t value ) { m_var_reg_s16->write_sint(value); }
     // ------------------
     // ctrl_flags:Start
     //    RC flags"
@@ -268,6 +281,8 @@ private:
     std::shared_ptr<Reg> m_var_bit_bool_wt;
     std::shared_ptr<Reg> m_var_bit_ro;
     std::shared_ptr<Reg> m_var_bit_wt;
+    std::shared_ptr<Reg> m_var_reg_u32;
+    std::shared_ptr<Reg> m_var_reg_s16;
     std::shared_ptr<RFlag> m_var_ctrl_flag_0;
     std::shared_ptr<RFlag> m_var_ctrl_flag_8;
     std::shared_ptr<RFlagVec> m_var_ctrl_flag_16_vec;

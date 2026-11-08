@@ -29,25 +29,96 @@ def char_to_ValueKind(char : str) -> ValueKind:
     return dict_char_to_value_kind[char]
 
 class FwInitMode(Enum):
-    zero = auto()
-    k = auto()
-    k_int = auto()
+    zero       = auto()
+    k          = auto()
+    k_int      = auto()
+    use_value  = auto()
+    resolvable = auto()
 
     @property
-    def not_zero(self) -> bool:
+    def uses_fw_k(self) -> bool:
+        """True when the value comes from a VHDL generic (`*_INIT`) of the
+        firmware module, False when the recipe gives the value itself (or the
+        variable simply boots with zero), so the module needs no generic."""
         return {
-            FwInitMode.zero:      False,
-            FwInitMode.k:         True,
-            FwInitMode.k_int:     True,
+            FwInitMode.zero:       False,
+            FwInitMode.k:          True,
+            FwInitMode.k_int:      True,
+            FwInitMode.use_value:  False,
+            FwInitMode.resolvable: False,
         }[self]
 
     @property
-    def is_k_int(self) -> bool:
-        return {
-            FwInitMode.zero:      False,
-            FwInitMode.k:         False,
-            FwInitMode.k_int:     True,
-        }[self]
+    def uses_recipe_value(self) -> bool:
+        """True when the value is written in the recipe itself (no generic),
+        an integer (`use_value`) or the result of an equation (`resolvable`)."""
+        return self in (FwInitMode.use_value, FwInitMode.resolvable)
+
+    @staticmethod
+    def names_str() -> str:
+        return ', '.join(f'"{m.name}"' for m in FwInitMode)
+
+
+class FwInit:
+    """The value a firmware variable boots with, the recipe option `fw_init`.
+
+    ======================================================================
+    recipe option                     firmware
+    ======================================================================
+    absent / "zero"                   0, no generic
+    an integer or a bool              that value, no generic (`fw_init = 1`)
+    an equation                       the value of the equation, no generic
+                                      (`fw_init = "{INT_1}"`, it can only use
+                                      names that are VHDL constants: `ipkg`
+                                      values and the `k` generics)
+    "k"                               a generic with the type of the variable
+    "k_int"                           an integer (integer_vector) generic
+    ======================================================================
+
+    `value` is the integer / the parsed equation of the recipe for the two
+    `uses_recipe_value` modes, None otherwise.
+    """
+
+    def __init__(self, value : Union[int, bool, str, None], name_to_k : NameToKT):
+        self.mode  = FwInitMode.zero
+        self.value = None
+        if value is None:
+            return
+        # a bool is a subclass of int, so it has to be checked first
+        if isinstance(value, bool):
+            self.mode, self.value = FwInitMode.use_value, int(value)
+            return
+        if isinstance(value, int):
+            self.mode, self.value = FwInitMode.use_value, value
+            return
+        if not isinstance(value, str):
+            raise RuntimeError(
+                f"fw_init = {value!r} is not an integer, a bool, an equation \"{{...}}\" "
+                f"nor one of {FwInitMode.names_str()}")
+        if value.startswith('{'):
+            if not value.endswith('}'):
+                raise RuntimeError(f'fw_init = "{value}" equation does not end with }}')
+            self.mode  = FwInitMode.resolvable
+            self.value = parse_unresolved_word(value, name_to_k=name_to_k)
+            return
+        try:
+            self.mode = FwInitMode[value]
+        except KeyError:
+            hint = ''
+            if value.isdigit():
+                hint = ', an integer is written without quotes'
+            raise RuntimeError(
+                f'fw_init = "{value}" is not one of {FwInitMode.names_str()}{hint}') from None
+        # the two value modes take their value from the recipe, naming the mode
+        # instead of passing the value is a mistake
+        if self.mode.uses_recipe_value:
+            raise RuntimeError(
+                f'fw_init = "{self.mode.name}" is not a mode to name, pass the value: '
+                f'fw_init = 1 or fw_init = "{{NAME}}"')
+
+    def __str__(self) -> str:
+        return f'{self.mode.name}({self.value})'
+
 
 class RecipeIpkg:
     def __init__(self, d : dict, name_to_k : NameToKT):
@@ -407,9 +478,10 @@ class RecipeVar:
         self.ass = Ass.none
         if 'ass' in d:
             self.ass = Ass[d['ass']]
-        self.fw_init = FwInitMode.zero
         if 'fw_init' in d:
-            self.fw_init = FwInitMode[d['fw_init']]
+            self.fw_init = FwInit(d['fw_init'], name_to_k)
+        else:
+            self.fw_init = FwInit(None, name_to_k)
         flags, flags_width  = parse_recipe_flags(d, name_to_k=name_to_k)
         self.flags : Optional[list[RecipeFlag]] = flags
         # `v_check` is the value limit of the register (it replaces the old
@@ -424,7 +496,7 @@ class RecipeVar:
                 if isinstance(flags_width, int) and isinstance(self.t.width, int):
                     assert flags_width <= self.t.width
         else:
-            assert self.flags is not None
+            assert self.flags is not None, 'width (or flags to determine) width must be given'
             assert isinstance(self.t, ValueTypeUnresolved)
             self.t.width = flags_width
 

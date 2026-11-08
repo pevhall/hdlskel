@@ -140,6 +140,17 @@ async def test_skmap_module_test_acc_types(dut):
     # module.print_reg_map_cached()
     assert isinstance(module, RecipeTestBenchModule)
     assert module.regs_wt_read_cached() == dut.REGS_WT_INIT.value
+    # fw_init can take the value from the recipe itself, then the firmware
+    # module has no *_INIT generic for it (see the recipe toml): bit_bool_wt
+    # boots with the integer 1, bit_wt with the value of the ipkg INT_1
+    assert module.bit_bool_wt_read_cached() == 1, "fw_init = 1"
+    assert module.bit_wt_read_cached()      == 1, 'fw_init = "{INT_1}"'
+    # and the mode that does use a generic still takes it (BIT_BOOL_RW_INIT='1')
+    assert module.bit_bool_rw_read_cached() == True
+    # a 32 bit value and a negative one travel through the firmware as a vhdl
+    # integer, both only work the signed way of skmap_map_acc_k
+    assert module.reg_u32_read_cached() == 1,  'fw_init = 1 in a 32 bit register'
+    assert module.reg_s16_read_cached() == -5, 'fw_init = -5 in a signed register'
     print(f'{await module.regs_rw_read()=}')
     if 1:
         RW_LEN   = module.regs_rw_inst.value_type.vec_len 

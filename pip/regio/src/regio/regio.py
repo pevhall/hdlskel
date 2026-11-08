@@ -8,6 +8,12 @@ CallbackFunc = Callable[[int, bytes], int]
 
 REGIO_MTU_DEFAULT : int = 4096
 
+class RegioError(RuntimeError):
+    """A regio device could not do the operation (a read that answered with the
+    wrong amount of data, ...). A `RuntimeError` and not an `assert` so the
+    message arrives at the caller, the tcp servers answer a failed read with
+    the error flag of the protocol."""
+
 class Regio(ABC):
 
     def __init__(self):
@@ -86,7 +92,8 @@ class Regio(ABC):
         data = await self.dev_read(addr, size)
         if self.log_regio:
             print('0x%x --> %s' % (addr, data) )
-        assert( len(data) == size )
+        if len(data) != size:
+            raise RegioError(f'device returned {len(data)} B for a read of {size} B at 0x{addr:x}')
         if self._post_read_callback_func is not None:
             self._post_read_callback_func(addr, data)
         return data
@@ -119,7 +126,7 @@ class Regio(ABC):
             if chunk_size > size_left:
                 chunk_size = size_left
             chunk = await self._read(addr, chunk_size)
-            assert chunk_size == len(chunk)
+            # _read raises when the device answers with another size
             f.write(chunk)
             addr += chunk_size
             done_size += chunk_size

@@ -21,7 +21,7 @@ architecture sim of tb_ramface_regs is
   constant RAMFACE_WREN_W : natural := RAMFACE_DATA_W/8;
   constant REGS_DATA_W : natural := 32;
   constant REGS_RW_LEN : natural := 16#20#;
-  constant REGS_LATENCY : natural := ramface_regs_rw_ipkg.LATENCY;
+  constant REGS_LATENCY : natural := ramface_regs_rw_ipkg.RAMFACE_LATENCY;
   constant RPLY_COMBINE_LATENCY : natural := 3;
   constant LATENCY : natural := REGS_LATENCY + rply_combine_latency;
 
@@ -107,7 +107,7 @@ begin
     RAMFACE_WREN_W => RAMFACE_WREN_W,
     REGS_DATA_W    => REGS_DATA_W,
     REGS_K_INT     => REGS_K_INT,
-    LATENCY        => REGS_LATENCY
+    RAMFACE_LATENCY => REGS_LATENCY
   )
   port map (
     clk_i          => clk,
@@ -125,7 +125,7 @@ begin
     RAMFACE_WREN_W => RAMFACE_WREN_W,
     REGS_DATA_W    => REGS_DATA_W,
     REGS_LEN       => REGS_RW_LEN,
-    LATENCY        => REGS_LATENCY
+    RAMFACE_LATENCY => REGS_LATENCY
   )
   port map (
     clk_i          => clk,

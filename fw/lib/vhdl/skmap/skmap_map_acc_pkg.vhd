@@ -225,8 +225,18 @@ package body skmap_map_acc_pkg is
     assert bit_start + w_i <= 32
     report "Function expects registers width or more then 32bit aligned"
     severity FAILURE;
-    if not signed_i and bit_start + w_i = 32 and val >= 2**(w_i-1) then
-      val := val - 2**w_i;
+    -- An unsigned value that ends at the top of the register is kept as the
+    -- negative number with the same bits, that is what keeps the value of the
+    -- whole register inside a vhdl integer (a vhdl integer is signed). The
+    -- power of two of the test is itself too big for an integer when the value
+    -- fills the whole register (w_i = 32), and such a value can not come out of
+    -- a vhdl integer anyway, so only the widths that can need the wrap look at
+    -- it. The subtraction is written as two halves for the same reason, 2**31
+    -- does not fit either.
+    if not signed_i and bit_start + w_i = 32 and w_i < 32 then
+      if val >= 2**(w_i-1) then
+        val := val - 2**(w_i-1) - 2**(w_i-1);
+      end if;
     end if;
     k_vec_int_io(reg_idx) := k_vec_int_io(reg_idx) + val * 2**bit_start;
 

@@ -8,6 +8,7 @@ fw_opts = { size_reserved=0x1000}
 
 ipkg = [
   # {name = "INT_11", value = 11 },
+  {name = "INT_1", value = 1 },
   {name = "INT_2", value = 2 },
   {name = "INT_16", value = "{INT_2*8}" },
   # {name = "INT_33", value = "{INT11}*{INT3}" },
@@ -40,11 +41,22 @@ k = [
 ]
 
 var = [
+  # fw_init gives the value a register boots with in the firmware. An integer /
+  # a bool (fw_init = 1) or an equation (fw_init = "{INT_1}", it can only use
+  # names that are constants in vhdl: ipkg values and the k generics) is written
+  # into the module, the firmware module needs no generic for it. "k" adds a
+  # generic with the type of the register, "k_int" an integer (integer_vector)
+  # generic - the way to go for a vector, every lane needs its own value - and
+  # without the option (or with "zero") the register boots with 0.
   {name = "bit_bool_rc",  t = "b1", acc = "rc", desc = "Flag single"},
   {name = "bit_bool_rw",  t = "b1", acc = "rw", desc = "Flag single", fw_init="k"},
-  {name = "bit_bool_wt",  t = "b1", acc = "wt", desc = "Flag single"},
+  {name = "bit_bool_wt",  t = "b1", acc = "wt", desc = "Flag single", fw_init=1},
   {name = "bit_ro",  t = "x1", acc = "rc", desc = "Flag single"},
-  {name = "bit_wt",  t = "x1", acc = "rw", desc = "Flag single"},
+  {name = "bit_wt",  t = "x1", acc = "rw", desc = "Flag single", fw_init="{INT_1}"},
+  # a 32 bit register and a negative value: the init value travels through the
+  # firmware as a vhdl integer, both need the signed way in skmap_map_acc_k
+  {name = "reg_u32", t = "u32", acc = "rw", desc = "32 bit with a value of the recipe", fw_init=1},
+  {name = "reg_s16", t = "s16", acc = "rw", desc = "negative value of the recipe", fw_init=-5},
   {name = "ctrl_flags",    t = "b", acc = "rw", desc = "RC flags", flags = [
      { name = "ctrl_flag_0", bit = 0, desc = "ctrl_flag 0"},
      { name = "ctrl_flag_8", bit = 8, desc = "ctrl_flag 8"},

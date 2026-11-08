@@ -31,7 +31,7 @@ architecture sim of tb_skmap_module_basic is
  constant BASE_ADDR       : natural := 16#1000#;
  constant RAMFACE_ADDR_W  : natural := 16;
  constant RAMFACE_WREN_W  : natural := RAMFACE_DATA_W/8;
- constant RAMFACE_LATENCY : natural := skmap_module_ipkg.RAMFACE_LATENCY;
+ constant RAMFACE_LATENCY : natural := skmap_module_ipkg.get_RAMFACE_LATENCY(RAMFACE_DATA_W => RAMFACE_DATA_W);
 
  constant  REGS_K_INT      : integer_vector := (16#C01#, 16#C02#, 16#C03#);
  constant  REGS_VAR_LEN    : natural := 3;

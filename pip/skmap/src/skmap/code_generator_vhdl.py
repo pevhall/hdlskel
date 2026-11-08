@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Literal, Optional, Union
 from enum import Enum, auto
 
-from .code_generator_parse_resolvable import ResolvableFunctionOperation, ResolvableT, ResolvableFunctionBuiltIn, BultiInOperation
+from .code_generator_parse_resolvable import ResolvableFunctionOperation, ResolvableT, ResolvableFunctionBuiltIn, BultiInOperation, resolvable_to_int
 from .code_generator_parse_recipe import parse_recipe_file, RecipeK, RecipeVar, RecipeReg, ValueTypeT, RecipeIpkg, FwInitMode, RecipeFlag
 from .basic import promote_to_sw_w, ceil_div
 from .basic_types import Acc, Ass, ValueKind, ValueType, SKMAP_VER_STR
@@ -45,6 +45,12 @@ class ValueKindVhdl(Enum):
     @property
     def is_num(self) -> bool:
         return self in (ValueKindVhdl.integer, ValueKindVhdl.natural, ValueKindVhdl.unsigned, ValueKindVhdl.signed)
+
+    @property
+    def is_signed(self) -> bool:
+        """The value is stored with a sign bit. A `k` register spells that
+        `integer` (its value is a VHDL integer), a variable `signed`."""
+        return self in (ValueKindVhdl.integer, ValueKindVhdl.signed)
 
 class ValueTypeVhdl:
     # def __init__(self, kind : ValueKindVhdl,      vec_len : Optional[int] = None, elem_w : Optional[int] = None):
@@ -247,6 +253,92 @@ class RecipeFlagFw:
     def is_vec(self) -> bool:
         return self.vec_len is not None
 
+def vhdl_map_acc_signed_i_str(varv : 'RecipeVarFw') -> str:
+    """The `signed_i` of `skmap_map_acc_k`, the procedure that writes the init
+    value of a variable into the init vector.
+
+    The value travels as a VHDL `integer`: it is signed and it stops at
+    2**31-1. An unsigned value is passed with `signed_i => FALSE`, that tells
+    the procedure to write a value whose top bit is set as the negative number
+    with the same bits, which is what keeps the value of the whole register
+    inside an integer. The procedure can not do that for a value that fills the
+    whole register (it refuses a `w_i` bigger than 31 for `signed_i => FALSE`),
+    and it does not have to: a 32 bit value written in a recipe is at most
+    2**31-1, a bigger one does not even fit in a VHDL integer. So a 32 bit
+    unsigned value goes the signed way.
+    """
+    if varv.t.kind.is_signed:
+        return 'TRUE'
+    width = varv.t.elem_w
+    if isinstance(width, int):
+        return 'TRUE' if width == 32 else 'FALSE'
+    # the width comes from an equation, vhdl compares it (a static expression)
+    return f'({to_vhdl_source(width)} = 32)'
+
+
+def fw_init_value_vhdl_str(varv : 'RecipeVarFw') -> str:
+    """VHDL static expression of the init value of a variable whose value the
+    recipe gives itself (:attr:`FwInitMode.uses_recipe_value`), so the firmware
+    needs no ``*_INIT`` generic.
+
+    A vector is not supported (every lane would need its own value, an
+    aggregate), use ``fw_init = "k"`` / ``"k_int"`` for those.
+    """
+    fw_init = varv.fw_init
+    assert fw_init.mode.uses_recipe_value
+    if varv.t.is_vec:
+        raise RuntimeError(
+            f'{varv.name}: fw_init = {fw_init.value} can not be used with a vector, '
+            f'use fw_init = "k" (a generic with the type of the variable) or '
+            f'fw_init = "k_int" (an integer_vector generic) instead')
+    if fw_init.mode == FwInitMode.use_value:
+        assert isinstance(fw_init.value, int)
+        value_str = str(fw_init.value)
+    else:
+        value_str = to_vhdl_source(fw_init.value)
+        if not value_str.startswith('('):   # an association needs a single term
+            value_str = f'({value_str})'
+    _fw_init_check_value_width(varv, fw_init.value)
+    return value_str
+
+
+def _fw_init_check_value_width(varv : 'RecipeVarFw', value_node : ResolvableT):
+    """Refuse an init value the firmware can not carry, it would otherwise be
+    cut off (the width of the variable) or not even compile (a vhdl integer).
+
+    Checked when both the value and the width are known here (an expression
+    that uses a `k` register has a value the firmware gives, that one can only
+    be checked in the firmware).
+    """
+    # the value of the recipe goes to `skmap_map_acc_k`, its parameter is a vhdl
+    # integer: signed, and it stops at 2**31-1
+    INT_VHDL_MIN, INT_VHDL_MAX = -(1 << 31), (1 << 31) - 1
+    width_int = varv.t.elem_w if isinstance(varv.t.elem_w, int) else None
+    try:
+        value = resolvable_to_int(value_node)
+        value_int = int(value)
+    except Exception:   # not a value that is known here (a `k` register), the
+        return          # firmware is the one that has to check it
+    if value != value_int:
+        raise RuntimeError(f'{varv.name}: fw_init value {value} is not an integer')
+    if not INT_VHDL_MIN <= value_int <= INT_VHDL_MAX:
+        raise RuntimeError(
+            f'{varv.name}: fw_init value {value_int} does not fit in a vhdl integer '
+            f'({INT_VHDL_MIN} .. {INT_VHDL_MAX}), a value of the recipe goes to the '
+            f'firmware as an integer - use fw_init = "k", the generic has the type of '
+            f'the variable')
+    if width_int is None:
+        return
+    if varv.t.kind.is_signed:
+        w_min, w_max = -(1 << (width_int-1)), (1 << (width_int-1)) - 1
+    else:
+        w_min, w_max = 0, (1 << width_int) - 1
+    if not w_min <= value_int <= w_max:
+        raise RuntimeError(
+            f'{varv.name}: fw_init value {value_int} does not fit in {varv.t.kind.name} '
+            f'of width {width_int}, it has to be in {w_min} .. {w_max}')
+
+
 class RecipeVarFw():
     def __init__(self, var : RecipeVar, use_basic_port_types:bool=False):
         self.name : str = var.name
@@ -287,14 +379,15 @@ class RecipeVarFw():
 
         self.init_name  = None
         self.init_t_str = None
-        match self.fw_init:
-            case FwInitMode.zero: pass
+        match self.fw_init.mode:
             case FwInitMode.k:
                 self.init_name  = k_var_init_name(self.name)
                 self.init_t_str = self.t.vhdl_type_str(is_port=True)
             case FwInitMode.k_int:
                 self.init_name  = k_var_init_name(self.name)
                 self.init_t_str = "integer_vector" if self.t.is_vec else "integer"
+            case _:
+                pass
 
     @property
     def is_var(self):
@@ -353,7 +446,7 @@ def to_vhdl_source(node: ResolvableT) -> str:
         return f'skmap_recipe_{node.func.name}({args})'
     if hasattr(node, 'name'):  # RecipeK / RecipeIpkg leaf
         return node.name #type:ignore
-    raise TypeError(f'Cannot render {node!r} {type(node)=} to python source')
+    raise TypeError(f'Cannot render {node!r} {type(node)=} to vhdl source')
 
 
 def k_var_init_name(kvar_name : str) -> str:
@@ -631,7 +724,7 @@ entity {recipe.fw_module} is
             recipe_var_fw.append(RecipeVarFw(varv, use_basic_port_types=port_types=='flat'))
 
         for varv in recipe_var_fw:
-            if varv.fw_init.not_zero:
+            if varv.fw_init.mode.uses_fw_k:   # the value comes from a generic
                 vhdl_f.write(f";")
                 if last_desc is not None:
                     vhdl_f.write(f" --! {last_desc}")
@@ -853,6 +946,12 @@ architecture rtl of {recipe.fw_module} is
                 if (kv.t.elem_w > 32):
                    raise RuntimeError(f"Currently k must support 32bit integers {kv.t.elem_w=} {kv.t.kind=}")
 
+                if not sngd and kv.t.elem_w == 32:
+                    # a VHDL integer carries the value and the procedure can not
+                    # do the negative wrap of `signed_i => FALSE` for a value
+                    # that fills the whole register, it refuses `w_i` bigger
+                    # than 31 then (see vhdl_map_acc_signed_i_str)
+                    sngd = True
                 is_signed_str = 'TRUE' if sngd else 'FALSE'
                 vhdl_f.write(f"    skmap_map_acc_k(k_vec_int_io=>k_vec_int, byte_idx_io=>byte_idx{val}, w_i=>{kv.t.elem_w}, signed_i=>{is_signed_str});\n")
                 # name = kv.name
@@ -883,7 +982,7 @@ architecture rtl of {recipe.fw_module} is
 ###################################
         use_var_wr_init = False
         for varv in recipe_var_fw:
-            if varv.fw_init != FwInitMode.zero:
+            if varv.fw_init.mode != FwInitMode.zero:
                 use_var_wr_init = True
                 break
 
@@ -899,15 +998,20 @@ architecture rtl of {recipe.fw_module} is
             #     kv = recipe.k[ii]
             align_str = "BYTE_ALIGN=>BYTE_ALIGN"
             for varv in recipe_var_fw:
-                if varv.fw_init == FwInitMode.zero:
+                if varv.fw_init.mode == FwInitMode.zero:
                     vhdl_f.write(vhdl_skmap_map_acc_byte_inc_func_str(varv,k=False))
-                elif varv.fw_init.is_k_int:
-                    is_signed_str = 'TRUE' if varv.t.kind == ValueKindVhdl.integer else 'FALSE'
-                    vhdl_f.write(f"    skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>{varv.init_name}, w_i=>{to_vhdl_source(varv.t.elem_w)}, signed_i=>{is_signed_str}, {align_str});\n")
-                elif varv.fw_init == FwInitMode.k :
+                elif varv.fw_init.mode == FwInitMode.k_int:
+                    vhdl_f.write(f"    skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>{varv.init_name}, w_i=>{to_vhdl_source(varv.t.elem_w)}, signed_i=>{vhdl_map_acc_signed_i_str(varv)}, {align_str});\n")
+                elif varv.fw_init.mode == FwInitMode.k :
                     assert(varv.init_name is not None)
                     init = vhdl_add_slv_cast(varv.init_name, varv.t)
                     vhdl_f.write(f"    skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>{init}, {align_str});\n")
+                elif varv.fw_init.mode.uses_recipe_value:
+                    # the value is written in the recipe, there is no generic
+                    value_str = fw_init_value_vhdl_str(varv)
+                    vhdl_f.write(f"    skmap_map_acc_k(k_vec_int_io=>vec_int, byte_idx_io=>byte_idx, val_i=>{value_str}, w_i=>{to_vhdl_source(varv.t.elem_w)}, signed_i=>{vhdl_map_acc_signed_i_str(varv)}, {align_str});\n")
+                else:
+                    assert False, f"{varv.name=} bad {varv.fw_init.mode=}"
             vhdl_f.write(f"""    return vec_int_0to;
   end function;
   constant REGS_VAR_WR_INIT : integer_vector := get_REGS_VAR_WR_INIT;""")

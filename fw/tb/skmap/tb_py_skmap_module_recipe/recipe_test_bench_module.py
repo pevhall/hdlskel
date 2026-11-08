@@ -3,7 +3,7 @@
 #    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 #    * Using HDLSkel SkMap v1.1.2
 #    * For recipe_test_bench_module TBRecip v1
-#    * Checksum 0xAAA8
+#    * Checksum 0x6821
 #-------------------------------------------------------------------------------
 
 import skmap
@@ -26,7 +26,7 @@ class RecipeTestBenchModule(skmap.Module):
 
     @classmethod
     def checksum(cls) -> int:
-        return 0xAAA8
+        return 0x6821
 
 
     @classmethod
@@ -44,6 +44,10 @@ class RecipeTestBenchModule(skmap.Module):
     @classmethod
     def skmap_ver_str(cls) -> str:
         return "v1.1.2"
+
+    @property
+    def INT_1(self) -> int:
+        return 1
 
     @property
     def INT_2(self) -> int:
@@ -261,6 +265,40 @@ class RecipeTestBenchModule(skmap.Module):
 
     async def bit_wt_write(self, value : int):
         await self._var_bit_wt.write_uint(value)
+
+    #reg_u32: 32 bit with a value of the recipe
+    @property
+    def reg_u32_inst(self) -> skmap.Reg:
+        return self._var_reg_u32
+
+    def reg_u32_read_cached(self) -> int:
+        return self._var_reg_u32.read_uint_cached()
+
+    async def reg_u32_read(self) -> int:
+        return await self._var_reg_u32.read_uint()
+
+    def reg_u32_write_cached(self, value : int):
+        self._var_reg_u32.write_uint_cached(value)
+
+    async def reg_u32_write(self, value : int):
+        await self._var_reg_u32.write_uint(value)
+
+    #reg_s16: negative value of the recipe
+    @property
+    def reg_s16_inst(self) -> skmap.Reg:
+        return self._var_reg_s16
+
+    def reg_s16_read_cached(self) -> int:
+        return self._var_reg_s16.read_sint_cached()
+
+    async def reg_s16_read(self) -> int:
+        return await self._var_reg_s16.read_sint()
+
+    def reg_s16_write_cached(self, value : int):
+        self._var_reg_s16.write_sint_cached(value)
+
+    async def reg_s16_write(self, value : int):
+        await self._var_reg_s16.write_sint(value)
 
     # ------------------
     # ctrl_flags:Start
@@ -631,6 +669,12 @@ class RecipeTestBenchModule(skmap.Module):
 
         self._var_bit_wt = skmap.Reg(self, name='bit_wt', value_type=skmap.ValueType(kind=skmap.ValueKind.bits, width=1), acc=skmap.Acc.rw, desc='Flag single')
         self._add_reg_var(self._var_bit_wt)
+
+        self._var_reg_u32 = skmap.Reg(self, name='reg_u32', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=32), acc=skmap.Acc.rw, desc='32 bit with a value of the recipe')
+        self._add_reg_var(self._var_reg_u32)
+
+        self._var_reg_s16 = skmap.Reg(self, name='reg_s16', value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=16), acc=skmap.Acc.rw, desc='negative value of the recipe')
+        self._add_reg_var(self._var_reg_s16)
 
         self._var_ctrl_flag_0 = skmap.RFlag(name='ctrl_flag_0', bit=0, ass=skmap.Ass.none, desc='ctrl_flag 0')
         self._var_ctrl_flag_8 = skmap.RFlag(name='ctrl_flag_8', bit=8, ass=skmap.Ass.none, desc='ctrl_flag 8')

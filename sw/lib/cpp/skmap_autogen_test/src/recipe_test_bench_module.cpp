@@ -3,7 +3,7 @@
 //    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 //    * Using HDLSkel SkMap v1.1.2
 //    * For recipe_test_bench_module TBRecip v1
-//    * Checksum 0xAAA8
+//    * Checksum 0x6821
 //-------------------------------------------------------------------------------
 
 #include "hdlskel/skmap/autogen_test/recipe_test_bench_module.hpp"
@@ -53,6 +53,10 @@ void RecipeTestBenchModule::init_reg_map_var() {
     add_reg_var(m_var_bit_ro);
     m_var_bit_wt = make_reg("bit_wt", Acc::rw, make_ValueType(ValueKind::bits_, 1), "Flag single");
     add_reg_var(m_var_bit_wt);
+    m_var_reg_u32 = make_reg("reg_u32", Acc::rw, make_ValueType(ValueKind::uint_, 32), "32 bit with a value of the recipe");
+    add_reg_var(m_var_reg_u32);
+    m_var_reg_s16 = make_reg("reg_s16", Acc::rw, make_ValueType(ValueKind::sint_, 16), "negative value of the recipe");
+    add_reg_var(m_var_reg_s16);
     m_var_ctrl_flag_0 = make_r_flag("ctrl_flag_0", 0, Ass::none, "ctrl_flag 0");
     m_var_ctrl_flag_8 = make_r_flag("ctrl_flag_8", 8, Ass::none, "ctrl_flag 8");
     m_var_ctrl_flag_16_vec = make_r_flag_vec("ctrl_flag_16_vec", 16, Ass::none, "ctrl_flag_vec 16", 5);

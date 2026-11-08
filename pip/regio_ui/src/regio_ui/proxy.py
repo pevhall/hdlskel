@@ -82,10 +82,11 @@ class _RelayingRegio(Regio):
 
     Every operation is logged by the proxy and forwarded to the
     backend (the exact same path as the user's form operations).  A
-    read that could not be completed yields an empty payload, which
-    the server turns into a ``flag_error`` response (the client
-    connection stays open); a failed write is reported in the log
-    (the protocol defines no response for writes).
+    read that could not be completed raises (already logged by
+    :meth:`RegioProxy.relay_read`), which the server answers with a
+    ``flag_error`` response, the client connection stays open; a
+    failed write is reported in the log (the protocol defines no
+    response for writes).
     """
 
     def __init__(self, proxy: "RegioProxy") -> None:
@@ -97,7 +98,12 @@ class _RelayingRegio(Regio):
 
     async def dev_read(self, addr: int, size: int) -> bytes:
         _, payload, err = await self._proxy.relay_read(addr, size)
-        return b"" if err is not None else payload
+        if err is not None:
+            # an empty payload would be refused by Regio.read (the device has
+            # to answer with what was asked), the server turns this into the
+            # flag_error response of the protocol
+            raise ProxyError(err)
+        return payload
 
 
 class RegioProxy:

@@ -29,6 +29,12 @@ if 1:
         path_to_working_directory = script_dir/'build',
         compile_order = compile_order,
         gui = gui,
+        # `work` is the default library of the simulator (the `--work` of nvc): the
+        # design refers to the files of hdldepends.toml as `work.*`, so the default
+        # library of the simulation has to be hdlskel too. Left to the nvc default
+        # an old `work` library in the build directory is elaborated instead, which
+        # simulates stale code without any error about it.
+        work      = LIB,
         libraries = LIB,
     )
     sim.run()

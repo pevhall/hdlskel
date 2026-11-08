@@ -8,8 +8,8 @@
 # `pip/skmap/tests/test_recipe_checksum.py`). Capture them again when a recipe
 # changes:
 #
-#   bash test/data/capture_images.sh                # both images
-#   PORT=39600 bash test/data/capture_images.sh     # other regio port
+#   bash test/data/generate_test_skmap_files.sh
+#   PORT=39600 bash test/data/generate_test_skmap_files.sh   # other regio port
 #
 # An image is written with `skmap -t -w`: `-w` only writes what is in the
 # cache, `-t` reads the whole tree into it. A tree test bench writes the
@@ -26,13 +26,26 @@ SKMAP="$ROOT/sw/build/app/skmap/skmap"
 LOG=$(mktemp); TREE=$(mktemp)
 trap 'rm -f "$LOG" "$TREE"' EXIT
 
-[ -x "$SKMAP" ] || { echo "build the app first: ninja -C $ROOT/sw/build" >&2; exit 1; }
+ [ -x "$SKMAP" ] || { echo "build the app first: ninja -C $ROOT/sw/build" >&2; exit 1; }
+
+# The app has to know the modules the simulations report: the generated c++
+# modules of the app are made from the very recipes that are captured here, a
+# stale app refuses the module of the simulation (checksum) and nothing
+# answers, which shows up as "only 0 of 1 modules answered".
+(
+    cd "$ROOT/sw/lib/cpp/skmap_autogen_test"
+    bash update_from_toml_recipe.sh
+    bash update_from_toml_tree.sh
+)
+if [ -e "$ROOT/sw/build/meson-info" ]; then
+    meson compile -C "$ROOT/sw/build" > /dev/null
+else
+    cmake --build "$ROOT/sw/build" > /dev/null
+fi || { echo "building $ROOT/sw/build failed" >&2; exit 1; }
 
 capture() { # <test bench dir> <image file> <modules expected in the tree>
     local tb=$1 out=$2 want=$3 sim pg
 
-    # a leftover simulation (or any other server) would answer instead of the
-    # simulation started here, the image would be from another design
     # a leftover simulation (or any other server) would answer instead of the
     # simulation started here, the image would be from another design. The
     # simulation of the previous capture can still be on its way out, wait for
@@ -80,7 +93,8 @@ capture() { # <test bench dir> <image file> <modules expected in the tree>
         sleep 1
     done
     if [ "$n" -lt "$want" ]; then
-        echo "ERROR: only $n of $want modules of the tree answered" >&2
+        echo "ERROR: only $n of $want modules of the tree answered, \`$SKMAP -t\` said:" >&2
+        tail -20 "$TREE" >&2
         exit 1
     fi
 
