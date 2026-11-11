@@ -142,11 +142,15 @@ horizontally by 5 cells (the register-map cursor is unchanged; in the
 tree a plain ``left`` / ``right`` still expands / collapses the node).  ``enter`` on a table row edits the
 value of ``rw`` / ``wt`` registers: the input line is prefilled with
 the *current* value and can be edited in place (``enter`` to write,
-``escape`` to cancel, both hex and decimal accepted; a ``sint`` value
+``escape`` to cancel, hex / binary / decimal accepted; a ``sint`` value
 may be negative — decimal ``-8`` or hex *bit pattern*, where a hex
 value only has to fit the value width and the width-MSB set makes it
 negative, like a static cast (``0xFF8`` -> ``-8`` for a 12-bit sint,
-written with ``Reg.write_sint``)); a *vector*
+written with ``Reg.write_sint``)); a *flag* row (a flag of a
+``RegFlags`` register) edits that flag and writes the whole register it
+shares: prefilled ``True`` / ``False`` for a single flag, ``0b00000``
+for a vector flag (one bit per vector index, index 0 rightmost),
+``rc`` flags cleared; a *vector*
 register opens one input column per vector index (each prefilled with
 the current lane value via ``Reg.read_idx_value_cached``), written
 lane by lane with ``Reg.write_idx_uint`` / ``Reg.write_idx_sint``;
@@ -310,6 +314,67 @@ def _bits_str(value: int, width: int, kind: ValueKind) -> str:
     if kind is ValueKind.sint and v & (1 << (width - 1)):
         v |= (1 << (hex_digits * 4)) - (1 << width)
     return f"0x{v:0{hex_digits}X}"
+
+
+#: a one bit value written as a word, the way skmap shows it (True/False)
+_TRUE_WORDS = frozenset(("1", "true", "t", "yes", "y", "on"))
+_FALSE_WORDS = frozenset(("0", "false", "f", "no", "n", "off"))
+
+
+def _bool_word(text: str) -> Union[int, None]:
+    """``1`` for a true word (``true`` / ``t`` / ``yes`` / ``y`` / ``on`` /
+    ``1``), ``0`` for a false word, None for anything else."""
+    t = text.strip().lower()
+    if t in _TRUE_WORDS:
+        return 1
+    if t in _FALSE_WORDS:
+        return 0
+    return None
+
+
+def _flag_str(flag: RFlag) -> str:
+    """Current value of a flag, exactly as its row shows it: ``True`` /
+    ``False`` for a single flag bit, ``0b`` plus one bit per vector index
+    for a vector flag (index 0 rightmost, like a binary number — the same
+    order ``RFlag._value_rich_str`` prints)."""
+    if flag.vec_len is None:
+        return "True" if flag.read_bool_cached() else "False"
+    return "0b" + "".join(
+        "1" if bit else "0" for bit in flag.read_list_bool_cached()[::-1]
+    )
+
+
+def _flag_toggled(flag: RFlag) -> Union[bool, list[bool]]:
+    """Value that toggles a flag: the inverted bit of a single flag, every
+    bit of a vector flag inverted (like a flag register, which toggles all
+    of its flags)."""
+    if flag.vec_len is None:
+        return not flag.read_bool_cached()
+    return [not bit for bit in flag.read_list_bool_cached()]
+
+
+def _parse_flag(flag: RFlag, text: str) -> Union[bool, list[bool], None]:
+    """Value input of a flag row: the bits of the flag as an int — a
+    ``0b``-binary literal (what the row shows), decimal or ``0x``-hex, with
+    vector index 0 as the least significant bit — or a word for a single
+    bit (``true`` / ``on`` / ...).
+
+    Returns the value ``RFlag.write_bool`` (a single bit) /
+    ``RFlag.write_list_bool`` (a vector flag) takes, or None when the text
+    is not a value that fits the flag (its bits)."""
+    width = 1 if flag.vec_len is None else flag.vec_len
+    word = _bool_word(text) if width == 1 else None
+    if word is not None:
+        return word != 0
+    try:
+        value = int(text.strip(), 0)   # 0b.. / 0x.. / decimal
+    except ValueError:
+        return None
+    if not 0 <= value < (1 << width):
+        return None
+    if flag.vec_len is None:
+        return value != 0
+    return [bool(value & (1 << idx)) for idx in range(flag.vec_len)]
 
 
 def _is_raw_write(reg, text: str) -> bool:
@@ -2423,12 +2488,14 @@ class SkmapUiApp(App):
 
     async def _toggle_bool_async(self, key: str, obj) -> None:
         """Invert and write the bool(s) of a row, when it is a bool /
-        flag type (a single bool, an individual flag bit, or a bool list
+        flag type (a single bool, every bit of an individual flag — a
+        vector flag toggles all of its vector indexes — or a bool list
         / vector).  Run by the step pump (see ``_step_pump``); the value
         is read from the cache at run time."""
-        # an individual flag bit (a sub-row of a RegFlags register)
+        # an individual flag bit (a sub-row of a RegFlags register), a
+        # vector flag toggles all of its bits
         if isinstance(obj, RFlag):
-            await self._flag_write_async(key, obj, not obj.read_bool_cached())
+            await self._flag_write_async(key, obj, _flag_toggled(obj))
             return
         # a flag-kind register (single bool / bool list / bool vector);
         # the writable access was checked when the step was queued
@@ -2444,7 +2511,8 @@ class SkmapUiApp(App):
             # a flag bitfield (a list of bool flags): invert every flag bit
             mask = 0
             for f in obj.flags:
-                mask |= 1 << f.bit
+                # a vector flag covers vec_len bits, not just its first
+                mask |= ((1 << (f.vec_len or 1)) - 1) << f.bit
             cur = obj.read_uint_cached()
             new = (cur & ~mask) | ((~cur) & mask)
             await self._write_row_async(key, obj, new, "WRITE")
@@ -2993,8 +3061,12 @@ class SkmapUiApp(App):
             # an ExternalMemVec view row: one lane, or the header row
             await self._edit_mem_row(key, obj, self._row_mem_idx.get(key))
             return
+        if isinstance(obj, RFlag):
+            # a flag row (a sub-row of a RegFlags register)
+            self._edit_flag_row(key, obj)
+            return
         if not isinstance(obj, Reg):
-            return  # flag / plain external mem rows are not editable
+            return  # a plain external mem row is not editable
         lane_idx = self._row_reg_idx.get(key)
         if lane_idx is not None:
             # a lane row of an expanded vector register
@@ -3019,6 +3091,65 @@ class SkmapUiApp(App):
         elif obj.acc == Acc.rc:
             self._clear_row(row, obj)
         # k (hardwired), na (no access), ro: nothing to edit
+
+    def _edit_flag_row(self, key: str, flag: RFlag) -> None:
+        """Enter on a flag row: edit the flag of its parent register.
+
+        A flag is a bit of a ``RegFlags`` register — or, when it has a
+        ``vec_len``, a list of bits — and the input line is prefilled with
+        its current value the way the row shows it: ``True`` / ``False``
+        for a single bit, ``0b00000`` (one bit per vector index) for a
+        vector flag.  The write always writes the **whole** parent
+        register: skmap's ``RFlag.write_bool`` / ``write_list_bool``
+        read-modify-write its cached value, so the other flags of the
+        register keep theirs.
+
+        An ``rc`` register is never written bit by bit (skmap only ever
+        writes an all-zero value to it), so enter on one of its flag rows
+        clears the whole register, like enter on the register's own row.
+        """
+        reg = flag.reg_flags
+        if reg.acc == Acc.rc:
+            # an rc register is only ever written all-zero, so a single rc
+            # flag is never cleared on its own
+            self.notify(
+                f"{reg.name} is rc: enter clears the whole register "
+                f"(every flag of it)",
+                timeout=4,
+            )
+            self._clear_row(self._row_keys.index(key), reg)
+            return
+        if not self._check_writable(f"{reg.name}.{flag.name}", reg.addr, reg.acc):
+            return
+        if flag.vec_len is None:
+            where, forms = f"bit {flag.bit}", "0 / 1 or true / false"
+        else:
+            where = f"bits {flag.bit}..{flag.bit + flag.vec_len - 1}"
+            forms = "0b-binary, decimal or 0x-hex"
+        self.value_input.placeholder = (
+            f"{reg.name}.{flag.name} ({where}): {forms}"
+        )
+        # prefill with the current flag value, in the form the row shows
+        self.value_input.value = _flag_str(flag)
+        self.value_input.focus()
+
+    def _submit_flag_edit(self, key: str, flag: RFlag, inp: Input) -> None:
+        """Submit the value input of a flag row (see _edit_flag_row)."""
+        value = _parse_flag(flag, inp.value)
+        if value is None:
+            self.notify(
+                f"{flag.name}: {inp.value!r} is not a flag value ({
+                    '0 / 1 / true / false' if flag.vec_len is None
+                    else '0b-binary, decimal or 0x-hex'})",
+                severity="warning",
+            )
+            return  # the focus and the input stay, the value can be fixed
+        self.table.focus()
+        inp.value = ""
+        self._run_regio(
+            self._flag_write_async(key, flag, value),
+            name=f"write {flag.name}",
+        )
 
     async def _edit_mem_row(
         self, key: str, mem: ExternalMemVec, idx: int | None
@@ -3052,8 +3183,10 @@ class SkmapUiApp(App):
         input line.
 
         Hex for ``bits`` kinds (and for ``uint`` / ``sint`` while the
-        ``x`` bits display is on), decimal otherwise — the same number
-        bases the table shows.  The input accepts both hex and decimal.
+        ``x`` bits display is on), the binary form (``0b...``, ``True`` /
+        ``False`` for a single bit) for a ``flag`` kind, decimal
+        otherwise — the same form the table shows and the same number
+        bases the input accepts.
 
         A reg with a recipe value conversion (``v_convert_wr`` / ``v_convert_rd``) is prefilled (and edited) with
         the value of the module user, the number the table shows, not
@@ -3069,6 +3202,17 @@ class SkmapUiApp(App):
                 else reg.read_uint_cached()
             )
             return _bits_str(raw, reg.value_type.width, kind)
+        if (
+            idx is None
+            and isinstance(reg, Reg)
+            and kind is ValueKind.flag
+            and not reg.value_type.is_vec
+        ):
+            # the value column of a flag register is binary (a single bit
+            # is shown as True / False), the input line uses that form too
+            if reg.value_type.is_bool:
+                return "True" if reg.read_bool_cached() else "False"
+            return f"0b{reg.read_uint_cached():0{reg.value_type.width}b}"
         if isinstance(reg, Reg) and reg.has_v_convert:
             # the value of the module user, same as the value column
             return str(
@@ -3257,6 +3401,10 @@ class SkmapUiApp(App):
                     )
             return
         obj = self._row_objs[self._row_keys[row]]
+        if isinstance(obj, RFlag):
+            # a flag row edit (enter on a flag, see _edit_flag_row)
+            self._submit_flag_edit(self._row_keys[row], obj, event.input)
+            return
         if not isinstance(obj, Reg) or obj.acc not in (Acc.rw, Acc.wt):
             return
         if lanes:
@@ -3326,10 +3474,15 @@ class SkmapUiApp(App):
                 return float(t)
             except ValueError:
                 return None
-        try:
-            v = int(t, 0)
-        except ValueError:
-            return None
+        word = _bool_word(t) if vt.kind is ValueKind.flag else None
+        if word is not None:
+            # a one bit value can be entered like it is shown (True/False)
+            v = word
+        else:
+            try:
+                v = int(t, 0)
+            except ValueError:
+                return None
         if vt.kind is ValueKind.sint:
             if v < 0:
                 if v < -(1 << (vt.width - 1)):
@@ -3695,12 +3848,26 @@ class SkmapUiApp(App):
                 name=f"read {reg.name}.{flag.name}",
             )
 
-    async def _flag_write_async(self, key: str, flag: RFlag, value: bool) -> None:
+    async def _flag_write_async(
+        self, key: str, flag: RFlag, value: Union[bool, list[bool]]
+    ) -> None:
+        """Write a flag: one bool for a single flag bit, one bool per
+        vector index for a vector flag.
+
+        skmap read-modify-writes the cached value of the parent ``RegFlags``
+        register and writes **the whole register** to the device, so the
+        other flags of the register keep their value.  Run by the step pump
+        (the '+' / '-' toggle) and by the enter edit (see
+        ``_submit_flag_edit``); the value is read from the cache at run
+        time."""
         reg = flag.reg_flags
         # hold the write until an in-flight refresh has finished
         await self._wait_refresh_idle()
         try:
-            await self._regio(flag.write_bool(value))
+            if isinstance(value, list):
+                await self._regio(flag.write_list_bool(value))
+            else:
+                await self._regio(flag.write_bool(value))
         except Exception as err:  # noqa: BLE001
             logging.warning(
                 "write to %s.%s @ %s failed: %s",

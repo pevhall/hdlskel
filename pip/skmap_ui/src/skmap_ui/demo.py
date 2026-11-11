@@ -131,7 +131,8 @@ _TOP_DATA = (
     + _mem_sub(_DMEM_ADDR, 16, Acc.rw)
     + _u32(0xDEAD0001)  # K_ID
     + _u32(5)  # V_RESET (rw)
-    + bytes([0b01])  # FLAGS (rw): f0 (warn) set, f1 (none) clear
+    # FLAGS (rw): f0 (warn) set, f1 clear, f2 vector flag lane 0 set
+    + bytes([0b0000_0101])
     + b"\x00" * 3  # pad to 2 words
 )
 
@@ -225,6 +226,10 @@ class DemoTop(_DemoModule):
                 flags=[
                     RFlag("f0", 0, Ass.warn, "warning flag"),
                     RFlag("f1", 1, Ass.none, "misc flag"),
+                    # a vector flag: one row shown as 0b..., one bit per
+                    # vector index (edit it with enter like the demo's
+                    # ctrl_flag_16_vec example)
+                    RFlag("f2", 2, Ass.none, "vector flag", vec_len=3),
                 ],
                 acc=Acc.rw,
                 desc="status flags",

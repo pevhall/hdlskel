@@ -40,7 +40,7 @@ currently displayed is **highlighted** (bold bright blue).
 
 | key | action |
 |-----|--------|
-| `enter` | tree: open the register map of the node under the cursor; table: **edit** the value of the row under the cursor (see below) |
+| `enter` | tree: open the register map of the node under the cursor; table: **edit** the value of the row under the cursor (a register, a vector lane or a **flag**, see below) |
 | `left` / `right` | collapse / expand the tree node under the cursor (`space` toggles too) |
 | `a` | re-run `make_tree()` + `check_assert_tree_cached()` and append the triggered asserts to the log |
 | `l` | **log cursor**: move the cursor into the assert log (it does not cycle the assert level any more — that is `L`).  While it is inside the log, `up` / `down` move it over the logged asserts (the log scrolls with it and its border title names the selected one), `enter` moves the register map cursor onto that assert (switching the shown module when needed) and `l` / `escape` / `tab` move the cursor back out of the log, to the panel it came from (see *Assert log*) |
@@ -49,7 +49,7 @@ currently displayed is **highlighted** (bold bright blue).
 | `U` | **update, no RC**: cycles the *same* update periods as `u` and does the same periodic read + re-check + log, but the update then clears **nothing** (neither `clear_reg_rc()` nor `clear_assert_tree()`), for a SoC where other software serves the `rc` registers too (the log border title shows `keep RC`, see *Assert log*) |
 | `R` | **read all**: a one-shot read — calls `Module.read_all()` on *every* module (registers + external mem caches, from the device), then re-checks the asserts (appending a block to the log if any are triggered) and updates the shown *Value* cells.  Unlike the periodic update it clears **nothing** and does **not** move the row cursor |
 | `r` | **read**: read the currently selected value from the device.  With the **register map** focused it reads the asset under the table cursor (register / flag / external mem) — a flag row (a `RegFlags` or one of its `RFlag` bits) reads the whole `RegFlags` and refreshes **every** flag under it; with the **tree** focused it calls `Module.read_all()` on the module under the tree cursor.  The read refreshes the skmap cache and the shown *Value* cells, and appends a block to the assert log for any read `Reg` / `RFlag` (or module) whose assert is triggered |
-| `+` / `-` | **step value**: add / subtract the **step increment** (1 by default, set with `s`) to the value under the table cursor and write the result.  The step is done on the **bits** of the register (like the hex display and a hex input, so the `v_convert_wr` / `v_convert_rd` of a recipe are not applied), and the result **wraps** in the width of the value (`0xFF` + 1 = `0x00`, `0x00` - 1 = `0xFF`, a `sint` the same way: `0x7F` + 1 = `0x80` = -128).  A bool / flag is one bit, so there a step is a **toggle** — a single bool, an individual flag bit, or every flag of a flag register (what the `t` key used to do, `+` / `-` replace it).  A lane row steps just that lane, the header row of a vector (or `ExternalMemVec`) every lane.  Only `rw` / `wt` values can be stepped; a stepped value that does not pass the `v_check` of the register is rejected by the register (logged, the shown value stays).  **Holding the key is safe**: a press only *queues* the step and a single worker runs the queued steps one at a time — each write finishes (updating the register cache) before the next step computes its value from that cache — so the device sees a strictly stepping series of values, never overlapping operations and never the same value written twice in a row |
+| `+` / `-` | **step value**: add / subtract the **step increment** (1 by default, set with `s`) to the value under the table cursor and write the result.  The step is done on the **bits** of the register (like the hex display and a hex input, so the `v_convert_wr` / `v_convert_rd` of a recipe are not applied), and the result **wraps** in the width of the value (`0xFF` + 1 = `0x00`, `0x00` - 1 = `0xFF`, a `sint` the same way: `0x7F` + 1 = `0x80` = -128).  A bool / flag is one bit, so there a step is a **toggle** — a single bool, every bit of a flag (a **vector flag** toggles all of its vector indexes), or every flag of a flag register (what the `t` key used to do, `+` / `-` replace it).  A lane row steps just that lane, the header row of a vector (or `ExternalMemVec`) every lane.  Only `rw` / `wt` values can be stepped; a stepped value that does not pass the `v_check` of the register is rejected by the register (logged, the shown value stays).  **Holding the key is safe**: a press only *queues* the step and a single worker runs the queued steps one at a time — each write finishes (updating the register cache) before the next step computes its value from that cache — so the device sees a strictly stepping series of values, never overlapping operations and never the same value written twice in a row |
 | `s` | **step increment**: set the increment of the `+` / `-` keys.  The value input line doubles as the prompt (prefilled with the current increment): enter parses a decimal or `0x`-hex number of at least one, esc keeps the current one (a value that does not fit is logged and rejected) |
 | `C` | **clear RC**: *write-only* — calls `Module.clear_reg_rc()` on the *shown* module and `Module.clear_assert_tree()` on the top module (clearing the triggered `rc` asserts of the whole tree).  It does **no device reads** and does **not** re-check, so it can neither trigger nor log any new assert (the shown values are refreshed from the cache) |
 | `x` | **show hex**: toggle the display of `uint` / `sint` values between **int** (decimal, the default) and **bits** (hex, like the `bits` kind — `sint` values sign-extended to the type's byte width); the input prefill follows the display (see *Display options*) |
@@ -68,8 +68,10 @@ tree** (`tab` moves it to the register map).
 
 Pressing `enter` on a register-map row edits its value in the input bar
 between the workspace and the log.  The input is **prefilled with the
-current value** (hex for `bits` kinds, decimal otherwise) so it can be
-edited in place; input accepts decimal or `0x`-hex:
+current value in the very form the row shows** (`0x..` for a `bits` kind,
+`0b..` / `True` / `False` for a flag, hex for a `uint` / `sint` while
+the `x` hex display is on, decimal otherwise) so it can be edited in
+place; input accepts decimal, `0x`-hex and `0b`-binary:
 
 | row's `Acc` | `enter` does |
 |------|--------|
@@ -77,6 +79,27 @@ edited in place; input accepts decimal or `0x`-hex:
 | `rc` | **clears** the register immediately (writes zero to the device) |
 | `ro` | nothing (read-only; use `r` (read) to read it from the device) |
 | `k` / `na` | nothing — the value is hardwired / has no access, so it is never read back |
+
+**Flag rows** (a flag of a `RegFlags` bitfield register, the indented
+sub-rows like `ctrl_flag_8` or `ctrl_flag_16_vec`) are edited the same
+way and write the **whole** register they share: skmap's
+`RFlag.write_bool` / `write_list_bool` read-modify-write the cached
+value of the parent register, so every other flag of it keeps its value
+(the row of the parent register updates with them).  The input is
+prefilled with what the row shows:
+
+| flag row | prefill | writes |
+|------|--------|--------|
+| a single flag bit | `True` / `False` | `RFlag.write_bool` (the placeholder names the bit) |
+| a **vector flag** (`vec_len`) | `0b00000`, one bit per vector index with index 0 right-most (the same order the row prints) | `RFlag.write_list_bool` (the placeholder names the bit range) |
+| a flag of an `rc` register | — | enter **clears the whole register** (skmap only ever writes an all-zero value to an `rc` register), like enter on the register's own row |
+| a flag of a `k` register | — | nothing (hardwired) |
+
+A single flag takes `1` / `0` (or `true` / `false`, `on` / `off`, `yes` /
+`no`), a vector flag a `0b` / decimal / `0x` number of at most `vec_len`
+bits; anything else keeps the input open for a fix, nothing is written.
+The bits the other flags keep come from the register **cache**, so `r`
+(read) first to pick up a change another agent made to the same register.
 
 **`sint` values may be negative**: a signed register / lane accepts a
 negative decimal (`-8`) **and** a hex *bit pattern* — a hex value only
@@ -117,8 +140,10 @@ lines** (auto-height table rows) instead of being clipped; a row is
 re-measured when its value changes length.  The Value column is
 left-aligned (a right-aligned value looks odd when it wraps).
 
-Flag rows cannot be edited from the input bar.  Device errors are
-reported on stderr (Python `logging`), never in the log view.
+A flag row is edited in the single input line, never in the per-lane
+input row (a vector flag is one row of bits, not a row per vector index).
+Device errors are reported on stderr (Python `logging`), never in the
+log view.
 
 If a periodic refresh is in progress when a write is made (input bar
 `enter`, or an `rc` clear), the write is **held** and only goes
@@ -140,9 +165,11 @@ are shown in the table's border title, e.g.
   e.g. an 8-bit `-85` as `0xAB`, a 12-bit `-40` as `0xFD8`, a 4-bit
   `-1` as `0xF`).  `bits`
   / `flag` / `char` kinds are unaffected.  The input prefill follows
-  the display; the input still accepts both hex and decimal (a
-  sign-extended sint hex prefill like `0xFD8` parses back to the
-  negative value — see *Editing register values*).
+  the display; the input still accepts decimal, `0x`-hex and `0b`-binary
+  (a sign-extended sint hex prefill like `0xFD8` parses back to the
+  negative value — see *Editing register values*).  A flag is not
+  affected: it is always prefilled the way its row shows it, `0b..` or
+  `True` / `False`.
 * **`e` — expand vector registers**: off (the default) shows a vector
   register as one row (its value cell shows all lanes); on expands it
   **the same way an `ExternalMemVec` view is shown** — the register's
@@ -374,8 +401,9 @@ DEMO_TOP @ 0x40000000
     └── V_EVENT (rc, info assert set → triggers)
 ```
 
-plus `K_ID` (k), `V_RESET` (rw) and `FLAGS` (rw flag reg, `f0` warn assert
-set → triggers) on the top module itself. On start the log view shows the
+plus `K_ID` (k), `V_RESET` (rw) and `FLAGS` (rw flag reg: `f0` with a warn
+assert set → triggers, `f1` clear, and `f2` a 3-bit **vector flag** shown
+as `0b001`) on the top module itself. On start the log view shows the
 three triggered asserts (worst level `error`).
 
 ## Use a real module (file or TCP)

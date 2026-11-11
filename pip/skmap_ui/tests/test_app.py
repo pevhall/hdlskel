@@ -9,7 +9,7 @@ import asyncio
 import itertools
 import re
 
-from skmap import Acc, Ass, Head, RFlag, Reg, RegVec, ValueCheck, ValueConvert, ValueKind, ValueType, VType
+from skmap import Acc, Ass, Head, RFlag, Reg, RegFlags, RegFlagsK, RegVec, ValueCheck, ValueConvert, ValueKind, ValueType, VType
 from skmap import register_Module
 from skmap.external_mem import ExternalMemVec
 from skmap_ui import SkmapUiApp
@@ -605,8 +605,8 @@ def test_register_map_top():
             await _wait_asserts(app, pilot)
             await _select_node(app, _find_node(app, top), pilot)
 
-            # K_ID, V_RESET, FLAGS, f0, f1, DMEM
-            assert app.table.row_count == 6
+            # K_ID, V_RESET, FLAGS, f0, f1, f2 (vec flag), DMEM
+            assert app.table.row_count == 7
             assert "DEMO_TOP" in app.table.border_title
 
             assert _cell(app, 0, NAME) == "K_ID"
@@ -619,7 +619,7 @@ def test_register_map_top():
             assert _cell(app, 1, VALUE).strip() == "0x00000005"
 
             assert _cell(app, 2, NAME) == "FLAGS"
-            assert _cell(app, 2, VALUE).strip() == "0b00000001"
+            assert _cell(app, 2, VALUE).strip() == "0b00000101"
 
             # flags are expanded as sub-rows
             assert _cell(app, 3, NAME) == "f0"
@@ -630,9 +630,13 @@ def test_register_map_top():
             assert _cell(app, 4, NAME) == "f1"
             assert _cell(app, 4, VALUE).strip() == "False"
 
+            # a vector flag is one row, one bit per vector index
+            assert _cell(app, 5, NAME) == "f2"
+            assert _cell(app, 5, VALUE).strip() == "0b001"
+
             # external mem row
-            assert _cell(app, 5, NAME) == "DMEM"
-            assert _cell(app, 5, VALUE).strip() == "(Mem size:16 B)"
+            assert _cell(app, 6, NAME) == "DMEM"
+            assert _cell(app, 6, VALUE).strip() == "(Mem size:16 B)"
 
             # row objects are real skmap instances
             assert isinstance(app._row_objs[app._row_keys[0]], Reg)
@@ -1101,7 +1105,10 @@ def test_enter_edit_cancel_and_invalid():
     _run(run())
 
 
-def test_enter_on_readonly_and_flag_rows():
+def test_enter_on_readonly_rows():
+    """enter on a row that cannot be written (hardwired k, read-only ro,
+    a flag of a k register) does nothing (see the flag edit, which is
+    test_flag_edit_*)."""
     async def run():
         top = make_demo()
         app = SkmapUiApp(top)
@@ -1117,8 +1124,21 @@ def test_enter_on_readonly_and_flag_rows():
             assert app.app.focused is app.table
             assert app.value_input.value == ""
 
-            # f0 (flag row) is row 3: not a register
-            app.table.move_cursor(row=3, column=0)
+            # V_RESET (rw) is row 1: enter opens the edit (the other rows
+            # of this test stay closed)
+            app.table.move_cursor(row=1, column=0)
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.app.focused is app.value_input
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # a read-only register (STATUS of the sysctrl module)
+            sysctrl = top.kids_cached()[0]
+            await _select_node(app, _find_node(app, sysctrl), pilot)
+            app.table.focus()
+            app.table.move_cursor(row=0, column=0)  # STATUS (ro)
+            assert str(app._row_objs[app._row_keys[0]].acc) == "ro"
             await pilot.press("enter")
             await pilot.pause()
             assert app.app.focused is app.table
@@ -2800,8 +2820,8 @@ def test_step_flag_toggles_flag_register():
         app = SkmapUiApp(top)
         async with app.run_test(size=(90, 30)) as pilot:
             await _wait_asserts(app, pilot)
-            top_flags = top.arr_reg_var[1]  # FLAGS: f0 set, f1 clear (0b01)
-            assert top_flags.read_uint_cached() == 1
+            top_flags = top.arr_reg_var[1]  # FLAGS: f0 + f2[0] set (0b101)
+            assert top_flags.read_uint_cached() == 5
             # show the top module and put the cursor on the FLAGS row
             await _select_node(app, _find_node(app, top), pilot)
             flags_row = next(
@@ -2811,13 +2831,302 @@ def test_step_flag_toggles_flag_register():
             app.table.focus()
             app.table.move_cursor(row=flags_row, column=0)
             await pilot.pause()
-            # '+' (table focused): toggle every flag of the register
+            # '+' (table focused): toggle every flag of the register, the
+            # 3 bits of the vector flag included
             await pilot.press("+")
             for _ in range(500):
-                if top_flags.read_uint_cached() == 2:  # 0b10
+                if top_flags.read_uint_cached() == 0b11010:
                     break
                 await pilot.pause()
-            assert top_flags.read_uint_cached() == 2  # f0 off, f1 on
+            # f0 off, f1 on, f2 = 0b010 (lane 0 off, lanes 1 and 2 on)
+            assert top_flags.read_uint_cached() == 0b11010
+    _run(run())
+
+
+# ---------------------------------------------------------------------------
+# flag rows: edit a flag of the RegFlags register it shares
+# ---------------------------------------------------------------------------
+
+_flag_top_counter = itertools.count()
+
+
+def make_flag_top():
+    """A module with flag registers: an rw bitfield with two single flags
+    and a vector flag (like the recipe test bench's ``ctrl_flags``), an rc
+    bitfield and a hardwired (k) bitfield."""
+    n = next(_flag_top_counter)
+    flag_mid = f"FLAGTOP{n}"[:8]
+    addr = 0x72000000 + n * 0x1000
+
+    class _FlagTop(_DemoModule):
+        mid = flag_mid
+
+        @classmethod
+        def name(cls):
+            return "FLAGTOP"
+
+        @classmethod
+        def checksum(cls):
+            return n
+
+        def _init_reg_map_k(self) -> None:
+            pass
+
+        def _init_reg_map_var(self) -> None:
+            self._add_reg_var(
+                RegFlags(
+                    self, "ctrl_flags", width=32, acc=Acc.rw, desc="ctrl flags",
+                    flags=[
+                        RFlag("ctrl_flag_0", 0, Ass.none, "flag 0"),
+                        RFlag("ctrl_flag_8", 8, Ass.none, "flag 8"),
+                        RFlag("ctrl_flag_16_vec", 16, Ass.none, "flag vec 16",
+                              vec_len=5),
+                    ],
+                )
+            )
+            self._add_reg_var(
+                RegFlags(
+                    self, "sts_flags", width=8, acc=Acc.rc, desc="rc flags",
+                    flags=[
+                        RFlag("rc_a", 0, Ass.warn, "rc a"),
+                        RFlag("rc_b", 1, Ass.none, "rc b"),
+                    ],
+                )
+            )
+            self._add_reg_var(
+                RegFlagsK(
+                    self, "k_flags", width=8, desc="k flags",
+                    flags=[RFlag("k_a", 0, Ass.none, "k a")],
+                )
+            )
+
+    register_Module(_FlagTop)
+    data = (
+        _head_bytes(flag_mid, 1, n, len_kids=0, len_sub=0, len_k=0, len_var=2)
+        + _u32(0x00010001)   # ctrl_flags: bit 0 and bit 16 set
+        + bytes([0b11])      # sts_flags: both rc flags set
+        + bytes([0b01])      # k_flags: k_a set (hardwired)
+        + b"\x00" * 2       # pad to 2 words of register data
+    )
+    regio = MemRegio()
+    regio.write_mem(addr, data)
+    return _FlagTop(regio, addr, Head(data), bytearray(data))
+
+
+async def _open_edit(app, pilot, obj):
+    """Put the table cursor on an asset's row and press enter, return the
+    prefilled value input."""
+    app.table.focus()
+    app.table.move_cursor(row=_row_of(app, obj), column=0)
+    await pilot.pause()
+    await pilot.press("enter")
+    await pilot.pause()
+    return app.value_input.value
+
+
+async def _submit_edit(app, pilot, value):
+    """Type a value into the open value input and submit it."""
+    app.value_input.value = value
+    await pilot.press("enter")
+    for _ in range(200):
+        await pilot.pause()
+        if app.value_input.value == "":
+            return
+    raise AssertionError(f"value input was not closed by the write of {value!r}")
+
+
+def test_flag_edit_prefills_the_value_the_row_shows():
+    """enter on a flag row edits that flag, prefilled with its current
+    value the way the row shows it: True / False for a single bit, 0b...
+    (one bit per vector index, index 0 rightmost) for a vector flag."""
+    async def run():
+        top = make_flag_top()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await _select_node(app, _find_node(app, top), pilot)
+            ctrl = top.arr_reg_var[0]
+            writes = top._regio.n_writes
+
+            name_flags = ctrl.name_flags
+            assert await _open_edit(app, pilot, name_flags["ctrl_flag_0"]) == "True"
+            assert await _open_edit(app, pilot, name_flags["ctrl_flag_8"]) == "False"
+            # bit 16 is set -> the vector flag shows 0b00001, enter edits
+            # exactly that form
+            assert await _open_edit(
+                app, pilot, ctrl.name_flags["ctrl_flag_16_vec"]
+            ) == "0b00001"
+            # the register row of the flags is prefilled in binary too
+            assert await _open_edit(app, pilot, ctrl) == "0b" + format(
+                ctrl.read_uint_cached(), "032b")
+
+            await pilot.press("escape")
+            await pilot.pause()
+            assert app.app.focused is app.table
+            assert top._regio.n_writes == writes  # nothing edited, nothing written
+    _run(run())
+
+
+def test_flag_edit_writes_the_whole_parent_register():
+    """Editing a flag writes the whole RegFlags register it shares (skmap
+    read-modify-writes it): every other flag of the register keeps its
+    value and the vector flag maps its bits to the vector indexes."""
+    async def run():
+        top = make_flag_top()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await _select_node(app, _find_node(app, top), pilot)
+            ctrl = top.arr_reg_var[0]
+            vec = ctrl.name_flags["ctrl_flag_16_vec"]
+            flag0 = ctrl.name_flags["ctrl_flag_0"]
+
+            await _open_edit(app, pilot, vec)
+            await _submit_edit(app, pilot, "0b10010")
+            # index 0 is the right-most bit: index 1 and 4 set -> bits 17
+            # and 20, the flags of the register that were set stay set
+            assert vec.read_list_bool_cached() == [False, True, False, False, True]
+            assert ctrl.read_uint_cached() == 0x00120001
+            assert flag0.read_bool_cached() is True
+            # the shown cells of the flag row and of its register row follow
+            await _wait_cell(app, pilot, _row_of(app, vec), VALUE, "0b10010")
+            await _wait_cell(app, pilot, _row_of(app, ctrl), VALUE,
+                             "0b00000000000100100000000000000001")
+            # the write really went to the device (the whole register)
+            device = await top._regio.dev_read(ctrl.addr, 4)
+            assert int.from_bytes(device, "little") == 0x00120001
+
+            # decimal and hex input mean the same bits, 0x2 is index 1
+            await _open_edit(app, pilot, vec)
+            await _submit_edit(app, pilot, "0x2")
+            assert vec.read_list_bool_cached() == [False, True, False, False, False]
+
+            # a flag row of the same register: a single bit is entered as
+            # 0 / 1 or like the True / False the row shows
+            flag8 = ctrl.name_flags["ctrl_flag_8"]
+            await _open_edit(app, pilot, flag8)
+            await _submit_edit(app, pilot, "true")
+            assert flag8.read_bool_cached() is True
+            await _open_edit(app, pilot, flag8)
+            await _submit_edit(app, pilot, "0")
+            assert flag8.read_bool_cached() is False
+    _run(run())
+
+
+def test_flag_edit_rejects_a_value_that_does_not_fit():
+    """A value with more bits than the flag has is refused: the input (and
+    its focus) stay so it can be fixed, nothing reaches the device."""
+    async def run():
+        top = make_flag_top()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await _select_node(app, _find_node(app, top), pilot)
+            ctrl = top.arr_reg_var[0]
+            vec = ctrl.name_flags["ctrl_flag_16_vec"]
+            flag8 = ctrl.name_flags["ctrl_flag_8"]
+            writes = top._regio.n_writes
+
+            # one bit: 0b11 (3) is more than one bit
+            await _open_edit(app, pilot, flag8)
+            app.value_input.value = "0b11"
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.value_input.value == "0b11"
+            assert app.app.focused is app.value_input
+            assert flag8.read_bool_cached() is False
+
+            # five bits: 0b100000 (32) does not fit
+            await _open_edit(app, pilot, vec)
+            app.value_input.value = "0b100000"
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.value_input.value == "0b100000"
+
+            app.value_input.value = "nonsense"
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.value_input.value == "nonsense"
+            await pilot.press("escape")
+            await pilot.pause()
+            assert top._regio.n_writes == writes
+            assert ctrl.read_uint_cached() == 0x00010001
+    _run(run())
+
+
+def test_enter_on_rc_flag_clears_the_whole_register():
+    """An rc register is never written bit by bit (skmap only ever writes
+    an all-zero value to it), so enter on one of its flag rows clears the
+    whole register, like enter on the register's own row."""
+    async def run():
+        top = make_flag_top()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await _select_node(app, _find_node(app, top), pilot)
+            sts = top.arr_reg_var[1]
+            rc_b = sts.name_flags["rc_b"]
+            assert sts.read_uint_cached() == 0b11
+
+            await _open_edit(app, pilot, sts.name_flags["rc_a"])
+            # an rc row clears on enter (no value to type)
+            assert app.value_input.value == ""
+            await _wait_cell(app, pilot, _row_of(app, sts), VALUE, "0b00000000")
+            assert sts.read_uint_cached() == 0
+            # the other flag of the register was cleared with it
+            assert rc_b.read_bool_cached() is False
+            assert _cell(app, _row_of(app, rc_b), VALUE).strip() == "False"
+    _run(run())
+
+
+def test_enter_on_k_flag_row_does_nothing():
+    """A flag of a hardwired (k) register cannot be written: enter leaves
+    the focus in the table."""
+    async def run():
+        top = make_flag_top()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await _select_node(app, _find_node(app, top), pilot)
+            k_flags = top.arr_reg_var[2]
+            writes = top._regio.n_writes
+
+            app.table.focus()
+            app.table.move_cursor(row=_row_of(app, k_flags.name_flags["k_a"]), column=0)
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.app.focused is app.table
+            assert app.value_input.value == ""
+            assert top._regio.n_writes == writes
+    _run(run())
+
+
+def test_step_vec_flag_toggles_every_lane():
+    """'+' / '-' on a vector flag row toggle every bit of the flag (a
+    single flag row toggles its one bit)."""
+    async def run():
+        top = make_flag_top()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await _select_node(app, _find_node(app, top), pilot)
+            ctrl = top.arr_reg_var[0]
+            vec = ctrl.name_flags["ctrl_flag_16_vec"]
+            assert vec.read_list_bool_cached() == [True, False, False, False, False]
+
+            app.table.focus()
+            app.table.move_cursor(row=_row_of(app, vec), column=0)
+            await pilot.pause()
+            await pilot.press("+")
+            for _ in range(500):
+                if vec.read_list_bool_cached() != [True, False, False, False, False]:
+                    break
+                await pilot.pause()
+            assert vec.read_list_bool_cached() == [False, True, True, True, True]
+            # the single flags of the register are untouched
+            assert ctrl.name_flags["ctrl_flag_0"].read_bool_cached() is True
+            assert ctrl.name_flags["ctrl_flag_8"].read_bool_cached() is False
     _run(run())
 
 
