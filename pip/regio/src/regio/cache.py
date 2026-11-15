@@ -159,6 +159,32 @@ class RegioCache(Regio):
         (address, bytes) tuples, sorted by address."""
         return [(addr, bytes(data)) for addr, data in self._regions]
 
+    def region_ranges(self) -> list[tuple[int, int]]:
+        """Return the (address, size) of every region, sorted by address, without
+        copying any data (regions() gives the bytes, this only says where the
+        data is, which is all a caller looking for an overlap needs)."""
+        return [(addr, len(data)) for addr, data in self._regions]
+
+    def region_parts(self, addr: int, size: int) -> list[tuple[int, bytes]]:
+        """Part of `[addr, addr+size)` this cache holds, as `(address, data)`
+        ordered by address, empty when the cache has nothing there.
+
+        A caller that wants to know if a cache holds a whole region adds the
+        sizes up and compares with `size` (the regions neither overlap nor touch,
+        so the parts do not either). Only the bytes of the region are copied,
+        the rest of what the cache holds stays where it is.
+        """
+        if size == 0:
+            return []
+        addr_end = addr + size
+        parts : list[tuple[int, bytes]] = []
+        for region_addr, region_size in self.region_ranges():
+            part_addr = max(region_addr, addr)
+            part_end  = min(region_addr + region_size, addr_end)
+            if part_addr < part_end:
+                parts.append((part_addr, self.cache_read(part_addr, part_end - part_addr)))
+        return parts
+
     def clear(self) -> None:
         """Discard all cached data."""
         self._regions = []

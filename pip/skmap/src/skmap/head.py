@@ -81,4 +81,22 @@ class Head:
     def module_size(self) -> int:
         return self.module_size_words() * SIZE_WORD
 
+    @property
+    def addr_offset_kids(self) -> int:
+        """ address offset from base address where kid addresses start (in bytes) """
+        return SIZE_HEAD
 
+    @property
+    def addr_offset_sub(self) -> int:
+        """ address offset from base address where skmap sub head start (in bytes) """
+        return self.addr_offset_kids + self.len_kids*SIZE_WORD
+
+    @property
+    def addr_offset_k(self) -> int:
+        """ address offset from base address where k (constant / generic) registers start (in bytes) """
+        return self.addr_offset_sub + self.len_sub*SIZE_WORD
+
+    @property
+    def addr_offset_var(self) -> int:
+        """ address offset from base address where var (variable) registers start (in bytes) """
+        return self.addr_offset_k + self.len_k*SIZE_WORD

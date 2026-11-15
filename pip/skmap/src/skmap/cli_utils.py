@@ -8,6 +8,7 @@ from regio import RegioOptions
 import regio.cli_utils
 
 from skmap.basic import to_rich_str 
+from . import logging as skmap_logging
 from .basic_types import Ass
 from .module import make_module
 from . import print_table_reg_list
@@ -101,6 +102,17 @@ def parse_args_skmap_cli_main(parser : Optional[argparse.ArgumentParser] = None,
     args.asserts_level = Ass.debug
     return args
 
+def setup_logging(args):
+    """Logging of an skmap command line: where the messages go (the handlers of
+    the application) and how much the skmap library says (`skmap.logging`, the
+    level of the rest of the application is left alone).
+
+    Has to be called before the modules are made, that is where skmap logs (the
+    modules it does not know, the check sums that do not match, ...).
+    """
+    logging.basicConfig()
+    skmap_logging.set_verbosity(getattr(args, 'verbose', 0))
+
 async def make_module_from_args(args, read_tree = True, allow_unknowen = False, read_external_mem_cache = False):
     rio = await regio.cli_utils.make_regio_from_args(args)
     addr = 0
@@ -113,15 +125,9 @@ async def make_module_from_args(args, read_tree = True, allow_unknowen = False, 
 
 async def main(args):
 
-    module = await make_module_from_args(args, args.tree, allow_unknowen=args.allow_unknowen)
+    setup_logging(args)
 
-    if (args.verbose == 0):
-        level = logging.WARNING
-    elif (args.verbose == 1):
-        level = logging.INFO
-    else:
-        level = logging.DEBUG
-    logging.basicConfig(level=level)
+    module = await make_module_from_args(args, args.tree, allow_unknowen=args.allow_unknowen)
 
     if args.tree:
         await module.make_tree()
@@ -147,5 +153,5 @@ async def main(args):
             await module.clear_reg_rc()
 
     if args.write:
-        module.write_cache_tree_to_file(args.write)
+        module.read_cache_tree_write_to_file(args.write)
 

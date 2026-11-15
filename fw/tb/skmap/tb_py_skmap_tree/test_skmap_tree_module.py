@@ -96,30 +96,50 @@ class TestSkmapTreeModule(skmap.Module):
     async def flags_clear(self):
         await self._var_flags.write_zero()
 
+    @property
+    def flag_debug_inst(self) -> skmap.RFlag:
+        "Flag 0"
+        return self._var_flag_debug
     def flag_debug_read_cached(self) -> bool:
         return self._var_flag_debug.read_bool_cached()
 
     async def flag_debug_read(self) -> bool:
         return await self._var_flag_debug.read_bool()
 
+    @property
+    def flag_info_inst(self) -> skmap.RFlag:
+        "Flag 1"
+        return self._var_flag_info
     def flag_info_read_cached(self) -> bool:
         return self._var_flag_info.read_bool_cached()
 
     async def flag_info_read(self) -> bool:
         return await self._var_flag_info.read_bool()
 
+    @property
+    def flag_warn_inst(self) -> skmap.RFlag:
+        "Flag 2"
+        return self._var_flag_warn
     def flag_warn_read_cached(self) -> bool:
         return self._var_flag_warn.read_bool_cached()
 
     async def flag_warn_read(self) -> bool:
         return await self._var_flag_warn.read_bool()
 
+    @property
+    def flag_error_inst(self) -> skmap.RFlag:
+        "Flag 3"
+        return self._var_flag_error
     def flag_error_read_cached(self) -> bool:
         return self._var_flag_error.read_bool_cached()
 
     async def flag_error_read(self) -> bool:
         return await self._var_flag_error.read_bool()
 
+    @property
+    def flag_fatal_inst(self) -> skmap.RFlag:
+        "Flag 4"
+        return self._var_flag_fatal
     def flag_fatal_read_cached(self) -> bool:
         return self._var_flag_fatal.read_bool_cached()
 

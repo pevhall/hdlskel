@@ -232,6 +232,12 @@ def all_reg_value_functions_str_not_flag(reg : RecipeReg) -> str:
     s += f'    def {reg.name}_inst(self) -> skmap.{inst_type}:\n'
     s += f'        return {reg_name}\n\n'
 
+    if reg.t.is_vec:
+        s += f'    @property\n'
+        s += f'    def {reg.name}_len(self) -> int:\n'
+        s += f'        assert {reg_name}.value_type.vec_len is not None\n'
+        s += f'        return {reg_name}.value_type.vec_len\n\n'
+
     match reg.acc:
         case Acc.k:
             s += f'    @property\n'
@@ -386,6 +392,10 @@ def all_reg_value_functions_str_is_flag(reg : RecipeReg) -> str:
             assert isinstance(reg, RecipeVar)
             f_name = name_to_reg_var(f.name)
 
+        s += f'    @property\n'
+        s += f'    def {f.name}_inst(self) -> skmap.RFlag:\n'
+        s += f'        "{f.desc}"\n'
+        s += f'        return {f_name}\n'
         if f.vec_len != None:
             t_str = 'list[bool]'
             func_read_cached  = 'read_list_bool_cached'
@@ -395,8 +405,8 @@ def all_reg_value_functions_str_is_flag(reg : RecipeReg) -> str:
 
             s += f'    @property\n'
             s += f'    def {f.name}_len(self) -> int:\n'
-            s += f'        "{f.desc}"\n'
-            s += f'        return {to_python_source(f.vec_len)}\n\n'
+            s += f'        assert {f_name}.vec_len is not None\n'
+            s += f'        return {f_name}.vec_len\n\n'
 
         else:
             t_str = 'bool'

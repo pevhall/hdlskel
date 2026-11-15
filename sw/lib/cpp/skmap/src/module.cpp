@@ -650,9 +650,9 @@ std::shared_ptr<Module> Module::make_module(std::shared_ptr<regio::Regio> regio,
 
 // std::shared_ptr<Module> make_Module(std::shared_ptr<regio::Regio> regio, size_t base_addr);
 
-// --- Cache file persistence ---
+// --- Snapshot of the modules in a regio cache ---
 
-void Module::write_cache_to_regio_cache(regio::RegioCache & r_cache, bool include_external_mem) {
+void Module::read_cached_into_regio_cache(regio::RegioCache & r_cache, bool include_external_mem) {
     r_cache.cache_write(m_base_addr, std::span<const std::byte>(m_cache));
 
     if (include_external_mem) {
@@ -669,21 +669,23 @@ void Module::write_cache_to_regio_cache(regio::RegioCache & r_cache, bool includ
     }
 }
 
-void Module::write_cache_to_regio_cache_tree(regio::RegioCache & r_cache, bool include_external_mem) {
-    write_cache_to_regio_cache(r_cache, include_external_mem);
+void Module::read_cached_into_regio_cache_tree(regio::RegioCache & r_cache, bool include_external_mem) {
+    read_cached_into_regio_cache(r_cache, include_external_mem);
 
     for (auto & k : m_kids) {
         if (k == nullptr) {
-            log_warning(name() + " at " + std::to_string(m_base_addr) + ", kid not yet initalised wil not write to cache");
+            log_warning(name() + " at " + std::to_string(m_base_addr) + ", kid not yet inialised wil not be in the regio cache");
             continue;
         }
-        k->write_cache_to_regio_cache_tree(r_cache);
+        // the options have to come along, a kid of a snapshot of the variables
+        // alone is a snapshot of its variables alone
+        k->read_cached_into_regio_cache_tree(r_cache, include_external_mem);
     }
 }
 
-void Module::write_cache_tree_to_file(const std::string & path) {
+void Module::read_cache_tree_write_to_file(const std::string & path) {
     regio::RegioCache r_cache;
-    write_cache_to_regio_cache_tree(r_cache);
+    read_cached_into_regio_cache_tree(r_cache);
     r_cache.save_to_file(path);
 }
 

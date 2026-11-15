@@ -119,7 +119,7 @@ int skmap_main(int argc, char** argv) {
     }
 
     if (!write.empty()) {
-        module->write_cache_tree_to_file(write);
+        module->read_cache_tree_write_to_file(write);
     }
 
     return 0;

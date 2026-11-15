@@ -1,4 +1,3 @@
-import logging
 from enum import Enum, auto, IntEnum
 from typing import Optional, Type, Literal, Union
 from abc import ABC, abstractmethod
@@ -8,6 +7,7 @@ import rich
 from rich.tree import Tree
 
 from .console import console
+from .logging import get_logger
 from .regio import Regio
 from .regio import cache as regio_cache
 from .head import Head, SIZE_HEAD, SIZE_WORD, SYNC
@@ -23,9 +23,10 @@ from .reg_map_table import RegMapTable
 #
 
 RegKTypes = Union[RegK, RegFlagsK]
-class Module(ABC):
 
-    
+log = get_logger(__name__)
+
+class Module(ABC):
 
     def __init__(self, regio : Regio, addr : int, module_head : Head, module_data : bytearray, maximum_external_mem_cache_size : int = 1024*1024, allow_unknowen : bool = False):
         self._regio     = regio
@@ -74,7 +75,7 @@ class Module(ABC):
                 case SubID.BYTE_ALIGN:
                     sub_byte_align = module_data[self._byte_idx+1]
                     # print(f'sub_head BYTE_ALIGN = {sub_byte_align=}')
-                    logging.info(f'sub_head BYTE_ALIGN = {sub_byte_align=}')
+                    log.info(f'sub_head BYTE_ALIGN = {sub_byte_align=}')
                     assert sub_byte_align.bit_count() == 1, "assume a power of 2"
                     self._byte_idx += SIZE_WORD
                 case SubID.EXTERNAL_MEM:
@@ -87,11 +88,11 @@ class Module(ABC):
                     if size_bytes <= maximum_external_mem_cache_size:
                         mem = ExternalMemCached(self._regio, base_addr, size_bytes, acc)
                     else:
-                        logging.warn("Module %s at addr %d, will not cache external mem %d, as size to large got %d B",
+                        log.warning("Module %s at addr %d, will not cache external mem %d, as size to large got %d B",
                                      self.name(), addr, len(self._arr_external_mem), size_bytes)
                         mem = ExternalMem(self._regio, base_addr, size_bytes, acc)
                     self._arr_external_mem.append(mem)
-                    logging.info(f'sub_head EXTERNAL_MEM: {base_addr=}, {size_bytes=}, {acc=}')
+                    log.info(f'sub_head EXTERNAL_MEM: {base_addr=}, {size_bytes=}, {acc=}')
                     self._byte_idx += 3 * SIZE_WORD
                 case _:
                     raise Exception(f"Unkowen {hex(sub_id)=}")
@@ -106,6 +107,10 @@ class Module(ABC):
 
         self._base_addr_var = self._byte_idx + self._base_addr
         self._size_var = self._head.len_var * SIZE_WORD
+        assert self._base_addr_var == self.base_addr_k + self.size_k, \
+               'the variable registers have to follow the constant registers'
+        assert len(self._cache) == self._head.module_size(), \
+               'the cache of the module is the whole module, head included'
         byte_idx_expected = self._byte_idx + self._size_var
 
         self._byte_align = sub_byte_align
@@ -224,7 +229,6 @@ class Module(ABC):
             op_size = self._byte_align_size(len(b), addr=addr)
             await self._regio.write(addr, self.read_cached(addr, op_size))
 
-
     async def read_all(self, read_external_mem_cache : bool = False, skip_self : bool = False):
         assert not self._use_cache
         if not skip_self:
@@ -238,11 +242,243 @@ class Module(ABC):
         await self.read_all(read_external_mem_cache, skip_self=skip_self)
         for kid in await self.kids():
             await kid.read_all_tree(read_external_mem_cache)
+    @property
+    def _cache_offset_var(self) -> int:
+        return self._head.addr_offset_var
+
+    # --- the regions of the module in the regio space ----------------------
+    #
+    # The head of the module says where everything is (the properties of `Head`
+    # are offsets from the base address of the module):
+    #
+    #   base_addr      head, kid addresses, sub head
+    #   base_addr_k    the constant (k) registers,   size_k   = len_k   * 4
+    #   base_addr_var  the variable (var) registers, size_var = len_var * 4
+    #
+    # The variables come last, right after the constants.
+
+    @property
+    def base_addr_var(self) -> int:
+        """Regio address of the variable (var) registers of the module"""
+        return self._base_addr_var
+
+    @property
+    def size_var(self) -> int:
+        """Size in bytes of the region of the variable (var) registers"""
+        return self._size_var
+
+    @property
+    def base_addr_k(self) -> int:
+        """Regio address of the constant (k) registers of the module"""
+        return self._base_addr + self._head.addr_offset_k
+
+    @property
+    def size_k(self) -> int:
+        """Size in bytes of the region of the constant (k) registers, 0 when the
+        module has no constant"""
+        return self._head.len_k * SIZE_WORD
+
+    def copy_cache_var(self) -> bytearray:
+        """Copy of the cached bytes of the variable (var) registers, the region
+        that starts at :attr:`base_addr_var`.
+
+        It is what the module knows about its variables, nothing is read from
+        the regio, see :meth:`read_cached_into_regio_cache`.
+        """
+        return bytearray(self._cache[self._cache_offset_var : self._cache_offset_var + self._size_var])
+
+    def set_cache_var(self, cache_var : bytes):
+        """Replace the cached bytes of the variable (var) registers, the other
+        way of :meth:`copy_cache_var` (the regio is not written, see
+        :meth:`write_cache` for that).
+
+        The size has to be the size of the region, :meth:`write_regio_cache_cached`
+        is the way of taking the bytes from a :class:`regio.cache.RegioCache`.
+        """
+        if len(cache_var) != self._size_var:
+            raise ValueError(f'{self.name()} at {hex(self._base_addr)}: the cache of the '
+                             f'variables takes {self._size_var} B, got {len(cache_var)} B')
+        self._cache[self._cache_offset_var : self._cache_offset_var + self._size_var] = cache_var
+
+    # --- snapshot / restore of the modules with a regio cache ---------------
+    #
+    # `read_cached_into_regio_cache` takes the state of a module (or of a whole
+    # tree) into a `regio.cache.RegioCache`, changes are made, and
+    # `write_regio_cache_cached` puts the module back the way it was, in the cache
+    # of the software, `write_regio_cache` also in the device. The snapshot can be
+    # the whole module or only its variables (`include_const = False`), a restore
+    # only takes the variables back. A cache that holds constants is checked
+    # against the module, the constants do not change.
+
+    def read_cached_into_regio_cache(self, r_cache : regio_cache.RegioCache, include_const = True, include_external_mem : bool = True):
+        """Snapshot of what the module has cached into `r_cache`, at the addresses
+        the registers have in the regio space. Nothing is read from the device,
+        it is what the module knows already (`read_all` is what reads it).
+
+        With `include_const = False` only the variable (var) registers go in the
+        cache, the head and the constants stay out of it. That is the snapshot to
+        come back to before changing a module, :meth:`write_regio_cache_cached`
+        takes the variables out of it again. A snapshot of the whole module works
+        as well, the restore only writes the variables back.
+
+        The external memories are not part of the module (they are the interfaces
+        the head declares), `include_external_mem` says whether they go in too.
+        """
+        if include_const:
+            r_cache.cache_write(self._base_addr, bytes(self._cache))
+        else:
+            r_cache.cache_write(self._base_addr_var, bytes(self.copy_cache_var()))
+
+        if include_external_mem:
+            for mem in self.arr_external_mem:
+                if not isinstance(mem, ExternalMemCached):
+                    log.warning("%s at %d, mem interface has not cached cached (probably too large)",
+                                    self.name(), self._base_addr)
+                    continue
+                if not mem.cache_loaded:
+                    log.warning("%s at %d, mem interface has not yet been read.\n"
+                        +"   needs to be read frist before extracting the cache.",
+                                    self.name(), self._base_addr)
+                    continue
+                r_cache.cache_write(mem.base_addr, mem.read_cached(0, mem.size))
+
+    def read_cached_into_regio_cache_tree(self, r_cache : regio_cache.RegioCache, include_const = True, include_external_mem : bool = True):
+        """Snapshot of the module and of all its kids, see
+        :meth:`read_cached_into_regio_cache`.
+
+        A kid that has not been made yet is not in the snapshot, a snapshot of a
+        whole tree wants `make_tree` first (the same rule as
+        `read_cache_tree_write_to_file`).
+        """
+        self.read_cached_into_regio_cache(r_cache, include_const = include_const,
+                                          include_external_mem = include_external_mem)
+        for kid in self.kids_cached():
+            if kid is None:
+                log.warning("%s at %d, kid not yet inialised wil not be in the regio cache",
+                            self.name(), self._base_addr)
+                continue
+            kid.read_cached_into_regio_cache_tree(r_cache, include_const = include_const,
+                                                  include_external_mem = include_external_mem)
+
+    def _check_cache_regio_k(self, cache_regio : regio_cache.RegioCache):
+        """Refuse a `cache_regio` whose constants are not the ones of the module.
+
+        Only the bytes of the constant region the cache holds are looked at, a
+        snapshot of the variables alone has none of them.
+        """
+        for addr, data in cache_regio.region_parts(self.base_addr_k, self.size_k):
+            cache_addr = addr - self._base_addr
+            own = bytes(self._cache[cache_addr : cache_addr + len(data)])
+            if own == data:
+                continue
+            # the first byte that is not the same, to point at the constant
+            diff = next(b for b in range(len(data)) if own[b] != data[b])
+            raise ValueError(
+                f'{self.name()} at {hex(self._base_addr)}: the regio cache has another '
+                f'constant than the module, at {hex(addr)} the cache has 0x{data[diff]:02x} '
+                f'and the module has 0x{own[diff]:02x}. The constants do not change, the '
+                f'cache is not a snapshot of this module (another module at the same '
+                f'address, a recipe that changed without regenerating the module, ...)')
 
     async def write_cache(self):
         cache_addr = self._cache_addr(self._base_addr_var)
         assert not self._use_cache
         await self.write_bytes(self._base_addr_var, bytes(self._cache[cache_addr:cache_addr+self._size_var]))
+
+    def write_regio_cache_cached(self, cache_regio : regio_cache.RegioCache) -> bool:
+        """Write the variable (var) registers of the module from `cache_regio`
+        into the cache of the module, the other way of
+        :meth:`read_cached_into_regio_cache`.
+
+        Only the cache is written, the registers of the device are not (a write
+        is per register, or the whole cache with `write_cache`). The values read
+        back from the module (see `read_all`) are the ones of the cache, so a
+        `read_bytes` after this gives the values of the snapshot.
+
+        Returns True when the module found its variables in `cache_regio`, False
+        when `cache_regio` has nothing for the module, which is left as it is (a
+        module without variables has nothing to restore and gives False too).
+
+        Raises `ValueError` when `cache_regio` holds only part of the variables
+        (half a module is not a state to go back to), or when it holds constants
+        of the module with another value than the module has: the constants do
+        not change, so a cache like that is not a snapshot of this module and
+        writing its variables would put values in registers they are not for.
+        """
+        self._check_cache_regio_k(cache_regio)
+
+        parts = cache_regio.region_parts(self._base_addr_var, self._size_var)
+        if not parts:
+            log.info("%s at %d, nothing for the variables at %s in the regio cache, module left as it is",
+                     self.name(), self._base_addr, hex(self._base_addr_var))
+            return False
+        done_size = sum(len(data) for _, data in parts)
+        if done_size != self._size_var:
+            raise ValueError(f'{self.name()} at {hex(self._base_addr)}: the regio cache has '
+                             f'{done_size} of the {self._size_var} B of variable registers at '
+                             f'{hex(self._base_addr_var)}, it is not a snapshot of the module')
+
+        for part_addr, data in parts:
+            cache_addr = self._cache_addr(part_addr)
+            self._cache[cache_addr : cache_addr + len(data)] = data
+        return True
+
+    def write_regio_cache_cached_tree(self, cache_regio : regio_cache.RegioCache) -> int:
+        """Put the module and all its kids back in the state `cache_regio`
+        describes, every module taking its variables from it when it has them,
+        see :meth:`write_regio_cache_cached`.
+
+        A kid that has not been made yet is skipped (`make_tree` first, like
+        everywhere else a tree is walked without reading the regio).
+
+        Returns the number of modules that found their variables in
+        `cache_regio`, less than the number of modules of the tree says that some
+        of them were not in the snapshot.
+        """
+        done_n = 1 if self.write_regio_cache_cached(cache_regio) else 0
+        for kid in self.kids_cached():
+            if kid is None:
+                log.warning("%s at %d, kid not yet inialised wil not be written from the regio cache",
+                            self.name(), self._base_addr)
+                continue
+            done_n += kid.write_regio_cache_cached_tree(cache_regio)
+        return done_n
+
+    async def write_regio_cache(self, cache_regio : regio_cache.RegioCache) -> bool:
+        """Restore the module from `cache_regio` and write the registers of the
+        device, the other way of :meth:`read_cached_into_regio_cache`.
+
+        :meth:`write_regio_cache_cached` fills the cache of the module, `write_cache`
+        brings it to the device, both in one call. Returns the same as
+        :meth:`write_regio_cache_cached`, nothing is written to the device when the
+        cache had nothing for the module.
+        """
+        if not self.write_regio_cache_cached(cache_regio):
+            return False
+        await self.write_cache()
+        return True
+
+    async def write_regio_cache_tree(self, cache_regio : regio_cache.RegioCache) -> int:
+        """Restore the module and all its kids from `cache_regio` and write the
+        registers of the device, see :meth:`write_regio_cache` and
+        :meth:`write_regio_cache_cached_tree`.
+
+        Returns the number of modules that were restored and written, the ones
+        `cache_regio` has nothing for are left as they are.
+
+        A module that refuses the cache (only part of its variables, another
+        constant) raises and stops the walk, the modules before it are already
+        restored and written, the same as with
+        :meth:`write_regio_cache_cached_tree`.
+        """
+        done_n = 1 if await self.write_regio_cache(cache_regio) else 0
+        for kid in self.kids_cached():
+            if kid is None:
+                log.warning("%s at %d, kid not yet inialised wil not be written from the regio cache",
+                            self.name(), self._base_addr)
+                continue
+            done_n += await kid.write_regio_cache_tree(cache_regio)
+        return done_n
 
     def _byte_idx_add_reg(self, reg):
         self._byte_idx += reg.size
@@ -437,37 +673,16 @@ class Module(ABC):
         for k in await self.kids():
             await k.clear_reg_rc_tree()
 
-    def _write_cache_to_regio_cache(self, r_cache : regio_cache.RegioCache, include_external_mem : bool = True):
-        r_cache.cache_write(self._base_addr, bytes(self._cache))
-
-        if include_external_mem:
-            for mem in self.arr_external_mem:
-                if not isinstance(mem, ExternalMemCached):
-                    logging.warning("%s at %d, mem interface has not cached cached (probably too large)",
-                                    self.name, self._base_addr)
-                    continue
-                if not mem.cache_loaded:
-                    logging.warning("%s at %d, mem interface has not yet been read.\n"
-                        +"   needs to be read frist before extracting the cache.",
-                                    self.name, self._base_addr)
-                    continue
-                r_cache.cache_write(mem.base_addr, mem.read_cached(0, mem.size))
-
-    def _write_cache_to_regio_cache_tree(self, r_cache : regio_cache.RegioCache, include_external_mem : bool = True):
-        self._write_cache_to_regio_cache(r_cache, include_external_mem)
-
-        for k in self.kids_cached():
-            if k is None:
-                logging.warning("%s at %d, kid not yet inialised wil not write to cache",
-                                self.name, self._base_addr)
-                continue
-            k._write_cache_to_regio_cache_tree(r_cache)
-
-
-    def write_cache_tree_to_file(self, path : Path):
+    def read_cache_tree_write_to_file(self, path : Path):
+        """Write a snapshot of the whole tree to a file, every module with its
+        head, its constants, its variables and its external memories (a file made
+        here can be read back with `make_module`, see
+        :class:`regio.cache.RegioCache`).
+        """
         r_cache = regio_cache.RegioCache()
-        self._write_cache_to_regio_cache_tree(r_cache)
+        self.read_cached_into_regio_cache_tree(r_cache)
         r_cache.save_to_file(path)
+
 
 class ModuleUnkowen(Module):
 
@@ -530,7 +745,6 @@ class ModuleUnkowen(Module):
 # @singleton
 class ModuleFactory():
 
-
     def __init__(self):
         self.lookup : dict[str, dict[int, Type[Module]]] = {}
 
@@ -555,26 +769,26 @@ class ModuleFactory():
                 module_class = module_lookup[module_head.version]
                 if module_head.checksum == module_class.checksum():
                     if module_class.skmap_ver_major() != SKMAP_VER_MAJOR:
-                        logging.error("SKMAP major version missmatch module has %s, expected %s",
+                        log.error("SKMAP major version missmatch module has %s, expected %s",
                                       module_class.skmap_ver_str(), SKMAP_VER_STR)
                     if module_class.skmap_ver_minor() > SKMAP_VER_MINOR:
-                        logging.error("SKMAP minor version missmatch module has %s, expected %s",
+                        log.error("SKMAP minor version missmatch module has %s, expected %s",
                                       module_class.skmap_ver_str(), SKMAP_VER_STR)
                     elif module_class.skmap_ver_minor() != SKMAP_VER_MINOR:
-                        logging.info("SKMAP minor version missmatch module has %s, expected %s",
+                        log.info("SKMAP minor version missmatch module has %s, expected %s",
                                       module_class.skmap_ver_str(), SKMAP_VER_STR)
                     if module_class.skmap_ver_patch() != SKMAP_VER_PATCH:
-                        logging.debug("SKMAP patch version missmatch module has %s, expected %s",
+                        log.debug("SKMAP patch version missmatch module has %s, expected %s",
                                       module_class.skmap_ver_str(), SKMAP_VER_STR)
-                    logging.info('Creating module (head =  %s)', module_head)
+                    log.info('Creating module (head =  %s)', module_head)
                     return module_class(regio, addr, module_head, module_data, allow_unknowen=allow_unknowen)
                 else:
-                    logging.error('Bad check sum for %s v%d, module_head.checksum =  %s, module_class.checksum = %s', module_class.name(), module_class.version(), hex(module_head.checksum), hex(module_class.checksum()))
+                    log.error('Bad check sum for %s v%d, module_head.checksum =  %s, module_class.checksum = %s', module_class.name(), module_class.version(), hex(module_head.checksum), hex(module_class.checksum()))
         else:
-            logging.error('Cannot find module, Unkowen ID (head: %s) ', module_head)
+            log.error('Cannot find module, Unkowen ID (head: %s) ', module_head)
 
         if allow_unknowen:
-            logging.warning("Return Unkowen module - see previouse warnings")
+            log.warning("Return Unkowen module - see previouse warnings")
             return ModuleUnkowen(regio, addr, module_head, module_data, allow_unknowen=allow_unknowen)
         else:
             raise Exception("Unkowen modules not allowed, raising error, see previouse errors")

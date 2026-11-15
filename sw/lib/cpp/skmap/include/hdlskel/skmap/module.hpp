@@ -131,10 +131,18 @@ public:
     std::string info_line_str() const;
     void print_tree_cached() const;
 
-    // --- Cache file persistence (mirrors write_cache_tree_to_file in
+    // --- Snapshot of the modules in a regio cache (mirrors
+    // read_cached_into_regio_cache / read_cache_tree_write_to_file in
     // pip/skmap/src/skmap/module.py) ---
+    // Gather this module's cache, and with the tree version its kids', into a
+    // regio cache. Nothing is read from the device, it is what the module has
+    // cached. The python version has an extra `include_const` to snapshot the
+    // variable registers alone, the regio cache of c++ has no restore functions
+    // (yet), so the whole module is always taken.
+    void read_cached_into_regio_cache(regio::RegioCache & r_cache, bool include_external_mem = true);
+    void read_cached_into_regio_cache_tree(regio::RegioCache & r_cache, bool include_external_mem = true);
     // Write this module's cache (and all its kids) to a regio cache file.
-    void write_cache_tree_to_file(const std::string & path);
+    void read_cache_tree_write_to_file(const std::string & path);
 
     // When true, modules that cannot be looked up in the factory are created
     // as ModuleUnknown instead of throwing. Propagated to all kids, so a
@@ -146,9 +154,6 @@ private:
     void _print_tree_cached_walk(std::ostream & os, const std::string & prefix) const;
     // "<base_addr> <name> <head>" for another module (for tree lines).
     std::string info_line_of(const Module * m) const;
-    // Gather this module's (and, tree version, its kids') cache into r_cache.
-    void write_cache_to_regio_cache(regio::RegioCache & r_cache, bool include_external_mem = true);
-    void write_cache_to_regio_cache_tree(regio::RegioCache & r_cache, bool include_external_mem = true);
 
 private:
     void init_first(std::shared_ptr<regio::Regio> regio, addr_t base_addr, std::vector<std::byte> && cached);

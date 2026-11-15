@@ -242,7 +242,7 @@ async def test_skmap_module_test_acc_types(dut):
     # await module.mem_ro_read(0, module.mem_ro_size)
 
     if 0:
-        module.write_cache_tree_to_file(Path('module_recipe.skmap'))
+        module.read_cache_tree_write_to_file(Path('module_recipe.skmap'))
 
     if run_server:
         server = regio.tcp_server_single.RegioTcpServer(ramface_ctrl) #type:ignore

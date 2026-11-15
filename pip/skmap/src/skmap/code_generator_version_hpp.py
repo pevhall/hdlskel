@@ -17,7 +17,6 @@ or from python:
     generate_version_hpp(Path("sw/lib/cpp/skmap/include/hdlskel/skmap/version.hpp"))
 """
 
-import logging
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -30,8 +29,9 @@ from .basic_types import (
     SKMAP_VER_STR,
 )
 from .code_generator_all_hpp import strip_header
+from .logging import get_logger
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 VERSION_HPP_NAME = "version.hpp"
 

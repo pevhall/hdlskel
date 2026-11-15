@@ -5,8 +5,8 @@
 
 namespace hdlskel::skmap {
 
-// Mirrors the log level selection of setup_logger() in
-// pip/skmap/src/skmap/cli_utils.py:
+// Mirrors set_verbosity() of pip/skmap/src/skmap/logging.py, the -v selection of
+// setup_logging() in pip/skmap/src/skmap/cli_utils.py:
 //   default : ERROR and WARNING
 //   -v      : also INFO
 //   -vv     : also DEBUG

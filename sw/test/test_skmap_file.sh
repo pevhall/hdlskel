@@ -7,7 +7,7 @@
 #   * -f/--file and --mtu cli options     (mirrors regio/cli_utils.py)
 #   * the whole-tree parse when every module is unknown (-x), see
 #     Module::make_module(..., allow_unkowen)
-#   * the cache file writer               (-w, write_cache_tree_to_file)
+#   * the cache file writer               (-w, read_cache_tree_write_to_file)
 #
 # The .skmap files were captured from the firmware simulations:
 #   cd fw/tb/skmap/tb_py_skmap_module_recipe && python3 -s ./run.py

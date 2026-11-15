@@ -171,9 +171,17 @@ class RecipeTestBenchModule(skmap.Module):
     # FLAGSK:Start
     #    K Flags"
     @property
+    def FLAGK1_inst(self) -> skmap.RFlag:
+        "FlagK 1"
+        return self._k_FLAGK1
+    @property
     def FLAGK1(self) -> bool:
         return self._k_FLAGK1.read_bool_cached()
 
+    @property
+    def FLAGK2_inst(self) -> skmap.RFlag:
+        "FlagK 2"
+        return self._k_FLAGK2
     @property
     def FLAGK2(self) -> bool:
         return self._k_FLAGK2.read_bool_cached()
@@ -313,6 +321,10 @@ class RecipeTestBenchModule(skmap.Module):
     async def ctrl_flags_write_cache(self):
         await self._var_ctrl_flags.write_cache() 
 
+    @property
+    def ctrl_flag_0_inst(self) -> skmap.RFlag:
+        "ctrl_flag 0"
+        return self._var_ctrl_flag_0
     def ctrl_flag_0_read_cached(self) -> bool:
         return self._var_ctrl_flag_0.read_bool_cached()
 
@@ -325,6 +337,10 @@ class RecipeTestBenchModule(skmap.Module):
     async def ctrl_flag_0_write(self, value : bool):
         await self._var_ctrl_flag_0.write_bool(value)
 
+    @property
+    def ctrl_flag_8_inst(self) -> skmap.RFlag:
+        "ctrl_flag 8"
+        return self._var_ctrl_flag_8
     def ctrl_flag_8_read_cached(self) -> bool:
         return self._var_ctrl_flag_8.read_bool_cached()
 
@@ -338,9 +354,13 @@ class RecipeTestBenchModule(skmap.Module):
         await self._var_ctrl_flag_8.write_bool(value)
 
     @property
-    def ctrl_flag_16_vec_len(self) -> int:
+    def ctrl_flag_16_vec_inst(self) -> skmap.RFlag:
         "ctrl_flag_vec 16"
-        return 5
+        return self._var_ctrl_flag_16_vec
+    @property
+    def ctrl_flag_16_vec_len(self) -> int:
+        assert self._var_ctrl_flag_16_vec.vec_len is not None
+        return self._var_ctrl_flag_16_vec.vec_len
 
     def ctrl_flag_16_vec_read_cached(self) -> list[bool]:
         return self._var_ctrl_flag_16_vec.read_list_bool_cached()
@@ -362,6 +382,11 @@ class RecipeTestBenchModule(skmap.Module):
     def regs_ro_inst(self) -> skmap.RegVec:
         return self._var_regs_ro
 
+    @property
+    def regs_ro_len(self) -> int:
+        assert self._var_regs_ro.value_type.vec_len is not None
+        return self._var_regs_ro.value_type.vec_len
+
     def regs_ro_read_cached(self) -> list[int]:
         return self._var_regs_ro.read_list_sint_cached()
 
@@ -378,6 +403,11 @@ class RecipeTestBenchModule(skmap.Module):
     @property
     def regs_rw_inst(self) -> skmap.RegVec:
         return self._var_regs_rw
+
+    @property
+    def regs_rw_len(self) -> int:
+        assert self._var_regs_rw.value_type.vec_len is not None
+        return self._var_regs_rw.value_type.vec_len
 
     def regs_rw_read_cached_raw(self) -> list[int]:
         return self._var_regs_rw.read_list_sint_cached()
@@ -480,6 +510,11 @@ class RecipeTestBenchModule(skmap.Module):
     def regs_rc_inst(self) -> skmap.RegVec:
         return self._var_regs_rc
 
+    @property
+    def regs_rc_len(self) -> int:
+        assert self._var_regs_rc.value_type.vec_len is not None
+        return self._var_regs_rc.value_type.vec_len
+
     def regs_rc_read_cached(self) -> list[int]:
         return self._var_regs_rc.read_list_sint_cached()
 
@@ -534,30 +569,50 @@ class RecipeTestBenchModule(skmap.Module):
     async def flags_clear(self):
         await self._var_flags.write_zero()
 
+    @property
+    def debug_flag0_inst(self) -> skmap.RFlag:
+        "Flag 0"
+        return self._var_debug_flag0
     def debug_flag0_read_cached(self) -> bool:
         return self._var_debug_flag0.read_bool_cached()
 
     async def debug_flag0_read(self) -> bool:
         return await self._var_debug_flag0.read_bool()
 
+    @property
+    def info_flag1_inst(self) -> skmap.RFlag:
+        "Flag 1"
+        return self._var_info_flag1
     def info_flag1_read_cached(self) -> bool:
         return self._var_info_flag1.read_bool_cached()
 
     async def info_flag1_read(self) -> bool:
         return await self._var_info_flag1.read_bool()
 
+    @property
+    def warn_flag2_inst(self) -> skmap.RFlag:
+        "Flag 2"
+        return self._var_warn_flag2
     def warn_flag2_read_cached(self) -> bool:
         return self._var_warn_flag2.read_bool_cached()
 
     async def warn_flag2_read(self) -> bool:
         return await self._var_warn_flag2.read_bool()
 
+    @property
+    def error_flag3_inst(self) -> skmap.RFlag:
+        "Flag 3"
+        return self._var_error_flag3
     def error_flag3_read_cached(self) -> bool:
         return self._var_error_flag3.read_bool_cached()
 
     async def error_flag3_read(self) -> bool:
         return await self._var_error_flag3.read_bool()
 
+    @property
+    def fatal_flag4_inst(self) -> skmap.RFlag:
+        "Flag 4"
+        return self._var_fatal_flag4
     def fatal_flag4_read_cached(self) -> bool:
         return self._var_fatal_flag4.read_bool_cached()
 
@@ -565,9 +620,13 @@ class RecipeTestBenchModule(skmap.Module):
         return await self._var_fatal_flag4.read_bool()
 
     @property
-    def debug_flag_vec_len(self) -> int:
+    def debug_flag_vec_inst(self) -> skmap.RFlag:
         "Flag vec"
-        return 3
+        return self._var_debug_flag_vec
+    @property
+    def debug_flag_vec_len(self) -> int:
+        assert self._var_debug_flag_vec.vec_len is not None
+        return self._var_debug_flag_vec.vec_len
 
     def debug_flag_vec_read_cached(self) -> list[bool]:
         return self._var_debug_flag_vec.read_list_bool_cached()

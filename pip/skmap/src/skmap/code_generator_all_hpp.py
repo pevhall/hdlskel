@@ -15,20 +15,24 @@ or from python:
 """
 
 import fnmatch
-import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable, Optional, Sequence
 
 try:  # when imported as part of the skmap package
     from .basic_types import SKMAP_VER_STR
+    from .logging import get_logger
 except ImportError:  # when run as a plain script
     try:
         from skmap.basic_types import SKMAP_VER_STR  # type: ignore
+        from skmap.logging import get_logger        # type: ignore
     except ImportError:
         SKMAP_VER_STR = "unknown"
+        import logging
+        def get_logger(name = None): # type: ignore
+            return logging.getLogger(name if name is not None else 'skmap')
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 ALL_HPP_NAME = "all.hpp"
 

@@ -68,7 +68,7 @@ async def test_skmap_module_test_acc_types(dut):
         # print(f'{ass=}, {len(flags)=}')
 
         cache_path = f'skmap_tree_cache.{regio_cache.FILE_EXTENSION}'
-        module_top.write_cache_tree_to_file(cache_path)
+        module_top.read_cache_tree_write_to_file(cache_path)
 
         r_cache = regio_cache.RegioCache()
         r_cache.load_from_file(cache_path)
