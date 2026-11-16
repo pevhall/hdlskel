@@ -159,6 +159,13 @@ def parse_args() -> argparse.Namespace:
         metavar='N',
         help='plot length, number of samples to plot (default: 100)')
     parser.add_argument(
+        '--no-clear-rc',
+        action='store_true',
+        help='do not clear the `rc` (read clear) registers after reading them, '
+             'reading then leaves the device alone (the "clear RC" checkbox of '
+             'the option row turns it back on, the same difference as the '
+             "'u' and 'U' update keys of skmap_ui)")
+    parser.add_argument(
         '-I', '--import',
         dest='imports',
         action='append',
@@ -253,10 +260,15 @@ def parse_reg_spec(token : str) -> tuple[str, Optional[int]]:
 class Trace:
     """One plotted entry: a register, or one element of a `RegVec`."""
 
-    def __init__(self, module : skmap.Module, reg : skmap.Reg, idx : Optional[int]):
+    def __init__(self, module : skmap.Module, reg : skmap.Reg, idx : Optional[int],
+                 clear_rc_on_read : bool = True):
         self.module   = module
         self.reg      = reg
         self.idx      = idx                       # None for a scalar register
+        # an `rc` register is cleared (written zero) after it is read, unless the
+        # option to keep the read clear registers is on (--no-clear-rc, the 'clear
+        # RC' checkbox of the option row)
+        self.clear_rc_on_read = clear_rc_on_read
         self.label    = (f'{module.name()} @0x{module.base_addr:x} / {reg.name}'
                          + ('' if idx is None else f'[{idx}]'))
         self.curve    = None                      # set by the plot
@@ -271,13 +283,15 @@ class Trace:
         """Read the entry once, return (value, v_check passed).
 
         The value is the value of the module user (the `v_convert_rd` of the
-        register is applied), an `rc` register is cleared after the read.
+        register is applied), an `rc` register is cleared after the read when
+        `clear_rc_on_read` is set (the option to keep the read clear registers
+        leaves the device alone).
         """
         if self.idx is None:
             value = await self.reg.read_converted()
         else:
             value = await self.reg.read_converted_idx(self.idx)
-        if self.reg.acc == Acc.rc:
+        if self.clear_rc_on_read and self.reg.acc == Acc.rc:
             await self.clear_rc()
         check_ok = True if self.reg.v_check is None else bool(self.reg.v_check(value))
         return value, check_ok
@@ -330,11 +344,13 @@ def find_reg(module : skmap.Module, name : str) -> skmap.Reg:
 
 
 def checked_traces(module : skmap.Module, reg : skmap.Reg,
-                   idxs : list[Optional[int]]) -> list[Trace]:
+                   idxs : list[Optional[int]],
+                   clear_rc_on_read : bool = True) -> list[Trace]:
     """One trace per entry of `idxs` (None = the whole scalar register).
 
     Rejects char registers, warns about the acc types of `ACC_WARN` and
-    reports the v_check / v_convert handling of the register.
+    reports the v_check / v_convert handling of the register. An `rc` register
+    is cleared after a read unless *clear_rc_on_read* is False.
     """
     if reg.value_type.kind == ValueKind.char:
         raise SystemExit(f'register "{reg.name}" of module "{module.name()}" holds chars, '
@@ -342,7 +358,7 @@ def checked_traces(module : skmap.Module, reg : skmap.Reg,
 
     traces = []
     for trace_idx in idxs:
-        trace = Trace(module, reg, trace_idx)
+        trace = Trace(module, reg, trace_idx, clear_rc_on_read)
         if reg.acc in ACC_WARN:
             console.print(f'[yellow]warning: {trace.label} {ACC_WARN[reg.acc]}[/]')
         if reg.v_check is not None:
@@ -353,7 +369,8 @@ def checked_traces(module : skmap.Module, reg : skmap.Reg,
     return traces
 
 
-def make_traces(module : skmap.Module, token : str) -> list[Trace]:
+def make_traces(module : skmap.Module, token : str,
+                clear_rc_on_read : bool = True) -> list[Trace]:
     """The traces of one command line register spec.
 
     A `RegVec` without an index gives one trace for every element.
@@ -375,20 +392,21 @@ def make_traces(module : skmap.Module, token : str) -> list[Trace]:
             raise SystemExit(f'"{token}": an index is only allowed on a vector register')
         idxs = [None]
 
-    return checked_traces(module, reg, idxs)
+    return checked_traces(module, reg, idxs, clear_rc_on_read)
 
 
 async def build_traces(args : argparse.Namespace) -> list[Trace]:
     """Connect to the regio, make the modules and the traces of every spec."""
     rio = await regio.cli_utils.make_regio_from_args(args)
     traces : list[Trace] = []
+    clear_rc = not getattr(args, 'no_clear_rc', False)
     modules : dict[int, skmap.Module] = {}
     for addr, specs in parse_targets(args.targets):
         if addr not in modules:
             modules[addr] = await make_module(rio, addr)
             logger.info('module %s at 0x%x', modules[addr].name(), addr)
         for spec in specs:
-            traces.extend(make_traces(modules[addr], spec))
+            traces.extend(make_traces(modules[addr], spec, clear_rc))
     if not traces:
         raise SystemExit('nothing to plot')
     return traces
@@ -406,14 +424,14 @@ class PlotApp(QtCore.QObject):
     safe). A tick is skipped while the previous sample is still running.
 
     The option row above the plot changes the sample period (the update
-    rate) and the number of points per curve live, at any time while
-    the plot runs.
+    rate), the number of points per curve and whether the `rc` registers are
+    cleared after a read, live, at any time while the plot runs.
     """
 
     samples_ready = QtCore.pyqtSignal(list)   # list of (trace idx, value, check ok, error)
 
     def __init__(self, traces : list[Trace], period : float, length : int,
-                 loop : asyncio.AbstractEventLoop):
+                 loop : asyncio.AbstractEventLoop, clear_rc : bool = True):
         super().__init__()
         self.traces  = traces
         self.period  = clamp_period(period)     # the option row allows the
@@ -422,6 +440,9 @@ class PlotApp(QtCore.QObject):
         self._ranges_fixed = False        # the axis ranges are set once
         # the io loop the regio was created on, run everything on it
         self.loop = loop
+        # the 'clear RC' checkbox of the option row starts as the traces are,
+        # they are all made with the same --no-clear-rc
+        self.clear_rc = clear_rc
 
         self._inflight = False
         self.samples_ready.connect(self.on_samples)
@@ -464,6 +485,7 @@ class PlotApp(QtCore.QObject):
         row.addWidget(self.period_box)
         row.addWidget(QtWidgets.QLabel('Points:'))
         row.addWidget(self.length_box)
+        row.addWidget(self.clear_rc_box)
         row.addStretch(1)
         self.window = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(self.window)
@@ -493,12 +515,30 @@ class PlotApp(QtCore.QObject):
         self.length_box.setToolTip(f'number of points (samples) plotted per curve '
                                    f'({LENGTH_MIN} .. {LENGTH_MAX})')
 
+        self.clear_rc_box = QtWidgets.QCheckBox('clear RC')
+        self.clear_rc_box.setChecked(self.clear_rc)
+        self.clear_rc_box.setToolTip(
+            'write zero to a `read clear` (rc) register after it is read, so every\n'
+            'sample is what happened since the last one (a read counter).\n'
+            'Turned off, reading does not change the device and the register keeps\n'
+            'its value (the same difference as the "u" and "U" update keys of\n'
+            'skmap_ui, --no-clear-rc on the command line)')
+
     def _connect_options(self):
         """Connect the option handlers (called when the plot is built)."""
         self.period_box.valueChanged.connect(self.on_period_changed)
         self.length_box.valueChanged.connect(self.on_length_changed)
+        self.clear_rc_box.toggled.connect(self.on_clear_rc_changed)
 
     # -- options ---------------------------------------------------------------
+    def on_clear_rc_changed(self, checked : bool):
+        """Option: clear the `rc` registers after reading them, or leave the
+        device alone."""
+        self.clear_rc = checked
+        for trace in self.traces:
+            trace.clear_rc_on_read = checked
+        logger.info('rc registers are %s after a read',
+                    'cleared' if checked else 'left alone')
     def on_period_changed(self, value : float):
         """Option: the sample period (update rate), restart the timer."""
         self.period = clamp_period(value)
@@ -618,7 +658,10 @@ class SkmapPlotRegs:
 
     The same sampling as the command line application is used: the
     `v_convert_rd` is applied, a failing `v_check` marks the sample in
-    red and an `rc` register is cleared after it is read.
+    red and an `rc` register is cleared after it is read (with
+    `clear_rc = False` the read clear registers are left alone, the same
+    as `--no-clear-rc`, the checkbox of the option row changes it while
+    the plot runs).
 
     `period` and `length` are clamped to the range the plot accepts (see
     clamp_period / clamp_length), the class attributes hold the values that
@@ -626,23 +669,26 @@ class SkmapPlotRegs:
     """
 
     def __init__(self, period : float = 1.0, length : int = 100,
-                 loop : Optional[asyncio.AbstractEventLoop] = None):
+                 loop : Optional[asyncio.AbstractEventLoop] = None,
+                 clear_rc : bool = True):
         self.traces : list[Trace] = []
         self.period = clamp_period(period)    # sample period in seconds
         self.length = clamp_length(length)    # number of samples per curve
         self.loop   = loop                # io loop to sample on, made by run()
+        self.clear_rc = clear_rc          # clear an `rc` register after a read
 
     def add_reg(self, reg : skmap.Reg):
         """Add one scalar register (use the add_reg_vec_* for a RegVec)."""
         if isinstance(reg, skmap.RegVec):
             raise TypeError(f'"{reg.name}" is a RegVec, add it with '
                             'add_reg_vec_all() or add_reg_vec_idx()')
-        self.traces.extend(checked_traces(reg.module, reg, [None]))
+        self.traces.extend(checked_traces(reg.module, reg, [None], self.clear_rc))
 
     def add_reg_vec_all(self, reg_vec : skmap.RegVec):
         """Add every element of a `RegVec`, one curve per element."""
         self.traces.extend(checked_traces(reg_vec.module, reg_vec,
-                                          list(range(reg_vec.value_type.vec_len))))
+                                          list(range(reg_vec.value_type.vec_len)),
+                                          self.clear_rc))
 
     def add_reg_vec_idx(self, reg_vec : skmap.RegVec, idx : int):
         """Add one element of a `RegVec` by its index."""
@@ -651,14 +697,16 @@ class SkmapPlotRegs:
             raise TypeError(f'index {idx} out of range for the {vec_len} element '
                             f'vector "{reg_vec.name}" of module '
                             f'"{reg_vec.module.name()}"')
-        self.traces.extend(checked_traces(reg_vec.module, reg_vec, [idx]))
+        self.traces.extend(checked_traces(reg_vec.module, reg_vec, [idx],
+                                          self.clear_rc))
 
     def run(self):
         """Open the plot window and block until it is closed (exit code)."""
         if not self.traces:
             raise SystemExit('SkmapPlotRegs: no registers added, nothing to plot')
         return run_plot_app(self.traces, self.period, self.length,
-                            self.loop if self.loop is not None else make_io_loop())
+                            self.loop if self.loop is not None else make_io_loop(),
+                            self.clear_rc)
 
 # ---------------------------------------------------------------------------
 # application entry
@@ -678,11 +726,12 @@ def make_io_loop() -> asyncio.AbstractEventLoop:
 
 
 def run_plot_app(traces : list[Trace], period : float, length : int,
-                 loop : asyncio.AbstractEventLoop) -> int:
+                 loop : asyncio.AbstractEventLoop,
+                 clear_rc : bool = True) -> int:
     """Open the plot window for `traces`, block until it is closed."""
     pg.mkQApp('skmap_plot_regs')
     pg.setConfigOption('antialias', True)
-    gui = PlotApp(traces, period, length, loop)
+    gui = PlotApp(traces, period, length, loop, clear_rc)
     gui.window.show()
     gui.tick()                          # the first sample, then the timer
     QtCore.QCoreApplication.instance().aboutToQuit.connect(gui.close)
@@ -702,7 +751,8 @@ def main():
 
     loop = make_io_loop()
     traces = asyncio.run_coroutine_threadsafe(build_traces(args), loop).result()
-    sys.exit(run_plot_app(traces, args.time, args.length, loop))
+    sys.exit(run_plot_app(traces, args.time, args.length, loop,
+                          not args.no_clear_rc))
 
 
 if __name__ == '__main__':

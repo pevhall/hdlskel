@@ -32,6 +32,7 @@ for _path in (ROOT / 'pip' / 'skmap' / 'src',
     sys.path.insert(0, str(_path))
 
 from regio.cache import RegioCache            # noqa: E402
+from skmap import Acc                          # noqa: E402
 from skmap.module import Module, make_module  # noqa: E402
 
 IMAGE_RECIPE = ROOT / 'test' / 'data' / 'test_recipe.skmap'
@@ -349,15 +350,34 @@ def test_write_regio_cache_without_a_snapshot_leaves_the_device_alone(recipe_reg
     assert recipe_module.copy_cache_var() == before
     assert recipe_regio.cache_read(recipe_module.base_addr_var, recipe_module.size_var) == in_device
 
-def test_write_regio_cache_tree_writes_every_module_and_the_device(tree_regio : RegioCache,
-                                                                  tree_root : Module):
+def test_write_regio_cache_tree_writes_the_modules_and_the_device(recipe_regio : RegioCache,
+                                                                 recipe_module : Module):
+    """the tree version of a write goes through the same path as the one of a
+    single module, here a tree of one module that is known"""
+    cache = RegioCache()
+    snapshot(recipe_module, cache, tree = True)
+    in_device = recipe_regio.cache_read(recipe_module.base_addr_var, recipe_module.size_var)
+
+    recipe_module.set_cache_var(bytes([0xA5]) * recipe_module.size_var)
+    asyncio.run(recipe_module.write_var_regs_to_regio())
+    assert recipe_regio.cache_read(recipe_module.base_addr_var,
+                                  recipe_module.size_var) != in_device
+
+    assert asyncio.run(recipe_module.write_regio_cache_tree(cache)) == 1
+    assert recipe_regio.cache_read(recipe_module.base_addr_var, recipe_module.size_var) == in_device
+
+def test_write_regio_cache_tree_of_unknown_modules_restores_the_caches_alone(tree_regio : RegioCache,
+                                                                            tree_root : Module):
+    """every module of the tree image is unknown, all their registers are `na` and
+    `na` is not something the software can write (`Acc.sw_writable`), so a write
+    puts the snapshot in the caches of the modules and leaves every device as it
+    is (which is what a write of a module that is not known can do)"""
     cache = RegioCache()
     snapshot(tree_root, cache, tree = True)
     in_device = {m.base_addr : tree_regio.cache_read(m.base_addr_var, m.size_var)
                  for m in modules_of(tree_root)}
     assert len(in_device) > 1
 
-    # move every module away from the snapshot, in the module and in the device
     for module in modules_of(tree_root):
         module.set_cache_var(bytes([0xA5]) * module.size_var)
         asyncio.run(module.write_cache())
@@ -365,8 +385,12 @@ def test_write_regio_cache_tree_writes_every_module_and_the_device(tree_regio : 
             for m in modules_of(tree_root)} != in_device
 
     assert asyncio.run(tree_root.write_regio_cache_tree(cache)) == len(in_device)
+    # the caches are back, the devices of the unknown modules are not
+    for module in modules_of(tree_root):
+        assert module.copy_cache_var() \
+            == cache.cache_read(module.base_addr_var, module.size_var)
     assert {m.base_addr : tree_regio.cache_read(m.base_addr_var, m.size_var)
-            for m in modules_of(tree_root)} == in_device
+            for m in modules_of(tree_root)} != in_device
 
 def test_write_regio_cache_tree_only_writes_what_is_in_the_snapshot(tree_regio : RegioCache,
                                                                    tree_root : Module):
@@ -425,3 +449,105 @@ def test_a_snapshot_can_leave_the_memories_out(recipe_module : Module):
         assert with_mem.region_parts(mem.base_addr, mem.size) \
             == [(mem.base_addr, mem.read_cached(0, mem.size))]
         assert only_vars.region_parts(mem.base_addr, mem.size) == []
+
+
+# --- what a write to the device leaves alone ---------------------------------
+
+def test_a_write_to_the_device_writes_only_the_writable_registers(recipe_regio : RegioCache,
+                                                                 recipe_module : Module):
+    """`write_var_regs_to_regio` goes register by register: what the software
+    cannot write (the constants, the read only registers, a read clear register
+    that only takes a clear) keeps the bytes the device has"""
+    cache = RegioCache()
+    snapshot(recipe_module, cache)
+    writable = [reg for reg in recipe_module.arr_reg_var if reg.acc.sw_writable is True]
+    assert len(writable) > 0
+    assert len(writable) < len(recipe_module.arr_reg_var), 'the recipe module has some'
+
+    # push the whole variable region of the device away from the snapshot, the
+    # registers that cannot be written included
+    recipe_module.set_cache_var(bytes([0x5A]) * recipe_module.size_var)
+    asyncio.run(recipe_module.write_cache())
+    # the cache of the software holds the snapshot again, what is written next is
+    # what a restore writes (`write_regio_cache` does the two in one call)
+    assert recipe_module.write_regio_cache_cached(cache) is True
+
+    assert asyncio.run(recipe_module.write_var_regs_to_regio()) == len(writable)
+    in_device = recipe_regio.cache_read(recipe_module.base_addr_var, recipe_module.size_var)
+    for reg in recipe_module.arr_reg_var:
+        at = reg.addr - recipe_module.base_addr_var
+        lane = in_device[at:at + reg.size]
+        if reg.acc.sw_writable is True:
+            assert lane == cache.cache_read(reg.addr, reg.size), reg.name
+        else:
+            assert lane == bytes([0x5A]) * reg.size, f'{reg.name} is left alone'
+
+def test_a_write_to_the_device_checks_the_constants_of_every_module_first(recipe_regio : RegioCache,
+                                                                        recipe_module : Module):
+    """a snapshot that does not pass the constant check of one module is refused
+    before anything is written, so a wrong file never reaches the device"""
+    cache = RegioCache()
+    recipe_module.read_cached_into_regio_cache(cache)  # the whole module, k included
+    in_device = recipe_regio.cache_read(recipe_module.base_addr_var, recipe_module.size_var)
+    recipe_module._check_cache_regio_const(cache)  # passes, it raises when not
+
+    # one byte of the constants of the snapshot changed
+    cache.cache_write(recipe_module.base_addr_k,
+                      bytes([cache.cache_read(recipe_module.base_addr_k, 1)[0] ^ 0xFF]))
+    with pytest.raises(ValueError, match='constant'):
+        recipe_module._check_cache_regio_const(cache)
+
+    with pytest.raises(ValueError, match='constant'):
+        asyncio.run(recipe_module.write_regio_cache_tree(cache))
+    # nothing was written, the module cache is untouched too
+    assert recipe_regio.cache_read(recipe_module.base_addr_var,
+                                  recipe_module.size_var) == in_device
+
+def test_an_external_mem_is_written_from_the_regio_cache(recipe_regio : RegioCache,
+                                                       recipe_module : Module):
+    """the bytes the snapshot has for the external memories go to the device, the
+    read only memory is left alone and a memory the snapshot has nothing for too"""
+    mem_rw = [mem for mem in recipe_module.arr_external_mem if mem.acc == Acc.rw]
+    mem_ro = [mem for mem in recipe_module.arr_external_mem if mem.acc == Acc.ro]
+    assert len(mem_rw) == 1 and len(mem_ro) == 1, 'the recipe module has both'
+    mem_rw, mem_ro = mem_rw[0], mem_ro[0]
+
+    cache = RegioCache()
+    recipe_module.read_cached_into_regio_cache(cache)  # the memories are in it
+    pattern = bytes([0x33]) * 8
+    cache.cache_write(mem_rw.base_addr, pattern)
+    cache.cache_write(mem_ro.base_addr, pattern)
+    ro_in_device = asyncio.run(mem_ro.dev_read(0, len(pattern)))
+
+    assert asyncio.run(recipe_module.write_external_mem_from_regio_cache(cache)) == 1
+    assert asyncio.run(mem_rw.dev_read(0, len(pattern))) == pattern
+    assert asyncio.run(mem_ro.dev_read(0, len(pattern))) == ro_in_device
+
+def test_a_read_clear_memory_is_not_written(recipe_regio : RegioCache,
+                                           recipe_module : Module):
+    """the memories follow the same rule as the registers, `Acc.sw_writable`: a
+    read clear memory only takes a clear, so a restore leaves it alone too"""
+    mem = [m for m in recipe_module.arr_external_mem if m.acc == Acc.rw][0]
+    cache = RegioCache()
+    recipe_module.read_cached_into_regio_cache(cache)
+    pattern = bytes([0x33]) * 8
+    cache.cache_write(mem.base_addr, pattern)
+    assert asyncio.run(recipe_module.write_external_mem_from_regio_cache(cache)) == 1
+
+    mem._acc = Acc.rc   # the recipe has no read clear memory, make one of it
+    before = asyncio.run(mem.dev_read(0, len(pattern)))
+    assert asyncio.run(recipe_module.write_external_mem_from_regio_cache(cache)) == 0
+    assert asyncio.run(mem.dev_read(0, len(pattern))) == before
+
+def test_an_external_mem_the_cache_has_nothing_for_is_left_alone(recipe_regio : RegioCache,
+                                                                recipe_module : Module):
+    """a snapshot of the variables alone has no bytes for the memories, so a write
+    with it writes no memory at all"""
+    cache = RegioCache()
+    snapshot(recipe_module, cache)
+    only_vars = {mem.name : asyncio.run(mem.dev_read(0, 4))
+                 for mem in recipe_module.arr_external_mem}
+
+    assert asyncio.run(recipe_module.write_external_mem_from_regio_cache(cache)) == 0
+    assert {mem.name : asyncio.run(mem.dev_read(0, 4))
+            for mem in recipe_module.arr_external_mem} == only_vars

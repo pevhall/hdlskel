@@ -11,10 +11,12 @@
 #   bash test/data/generate_test_skmap_files.sh
 #   PORT=39600 bash test/data/generate_test_skmap_files.sh   # other regio port
 #
-# An image is written with `skmap -t -w`: `-w` only writes what is in the
-# cache, `-t` reads the whole tree into it. A tree test bench writes the
-# address of the kid modules while the simulation runs, so the capture waits
-# until the whole tree answers.
+# An image is written with `skmap --read-into-regio-cache-file` (the option reads
+# the modules *into* the file, it is the `-w` of earlier versions): it only
+# writes what is in the cache, `-t` reads the whole tree into it (the tree is
+# read for the option anyway). A tree test bench writes the address of the kid
+# modules while the simulation runs, so the capture waits until the whole tree
+# answers.
 #
 # Needs the app (`ninja -C sw/build`) and the simulator of the test benches.
 set -euo pipefail
@@ -98,7 +100,7 @@ capture() { # <test bench dir> <image file> <modules expected in the tree>
         exit 1
     fi
 
-    "$SKMAP" -p "$PORT" -t -w "$ROOT/$out"
+    "$SKMAP" -p "$PORT" -t --read-into-regio-cache-file "$ROOT/$out"
     echo "captured $out ($n modules)"
     cleanup
     trap - EXIT

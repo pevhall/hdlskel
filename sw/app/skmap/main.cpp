@@ -65,9 +65,13 @@ int skmap_main(int argc, char** argv) {
                  "allow unknown modules (returns a default unknown module)");
     app.add_flag("-c,--clear", clear, "Clear all `read clear` registers");
 
-    std::string write;
-    app.add_option("-w,--write", write,
-                   "If specified, write to cache file");
+    // The python skmap cli (`pip/skmap/src/skmap/cli_utils.py`) calls this
+    // option --read-into-regio-cache-file, it reads the modules *into* the file.
+    // Its opposite, --write-from-regio-cache-file, has no c++ version yet: the
+    // c++ RegioCache can only be read and saved, it cannot write a module back.
+    std::string read_into_regio_cache_file;
+    app.add_option("--read-into-regio-cache-file", read_into_regio_cache_file,
+                   "If specified, read the modules into this regio cache file");
 
     // -v, -vv, -vvv
     int verbose = 0;
@@ -86,12 +90,18 @@ int skmap_main(int argc, char** argv) {
 
     // --- Mirrors main in pip/skmap/src/skmap/cli_utils.py ---
     auto module = Module::make_module(regio, addr, allow_unkowen);
-    if (tree) {
+    // the cache file option works on every module of the tree, so the tree is
+    // read and made even without -t (as in the python cli)
+    bool read_tree = tree || !read_into_regio_cache_file.empty();
+    if (read_tree) {
         module->read_all_tree(/*read_external_mem_cache=*/false, /*skip_self=*/true);
     }
 
-    if (tree) {
+    if (read_tree) {
         module->make_tree();
+    }
+
+    if (tree) {
         module->print_tree_cached();
     }
 
@@ -118,8 +128,8 @@ int skmap_main(int argc, char** argv) {
         }
     }
 
-    if (!write.empty()) {
-        module->read_cache_tree_write_to_file(write);
+    if (!read_into_regio_cache_file.empty()) {
+        module->read_cache_tree_write_to_file(read_into_regio_cache_file);
     }
 
     return 0;

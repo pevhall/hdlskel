@@ -258,6 +258,76 @@ def test_sample_rc_vec_idx_cleared_after_read():
     assert module._regio.mem[0x100:0x104] == bytes([0x10, 0x11, 0, 0x13])
 
 
+def test_sample_rc_kept_when_the_clear_option_is_off():
+    """`--no-clear-rc` / the 'clear RC' checkbox off: the read leaves the device
+    alone, so the same value comes back again (a counter is not restarted)."""
+    module = setup_module_stub()
+    reg = make_reg(module, 'err', ValueKind.uint, 32, skmap.Acc.rc, 0x100)
+    module._regio.mem[0x100:0x104] = (0xAB).to_bytes(4, 'little')
+    trace = plot_regs.Trace(module, reg, None, clear_rc_on_read=False)
+    value, _ = asyncio.run(trace.sample())
+    assert value == 0xAB
+    assert module._regio.mem[0x100:0x104] == (0xAB).to_bytes(4, 'little')
+    value, _ = asyncio.run(trace.sample())
+    assert value == 0xAB
+
+
+def test_make_traces_passes_the_clear_rc_option():
+    """the option goes to every trace of a spec, the vector lanes included"""
+    module = setup_module_stub()
+    reg = skmap.RegVec(module, name='errs', acc=skmap.Acc.rc, desc='v',
+                       value_type=ValueType(kind=ValueKind.uint, width=8, vec_len=4))
+    reg.addr = 0x100
+    module._arr_reg_var.append(reg)
+    assert all(t.clear_rc_on_read for t in plot_regs.make_traces(module, 'errs'))
+    kept = plot_regs.make_traces(module, 'errs', clear_rc_on_read=False)
+    assert len(kept) == 4
+    assert all(not t.clear_rc_on_read for t in kept)
+
+
+def test_plot_regs_clear_rc_option():
+    """SkmapPlotRegs(clear_rc=False) hands the option to the registers it adds"""
+    module = setup_module_stub()
+    reg = make_reg(module, 'err', ValueKind.uint, 32, skmap.Acc.rc, 0x100)
+    vec = skmap.RegVec(module, name='errs', acc=skmap.Acc.rc, desc='v',
+                       value_type=ValueType(kind=ValueKind.uint, width=8, vec_len=3))
+    vec.addr = 0x200
+    module._arr_reg_var.append(vec)
+
+    plot = plot_regs.SkmapPlotRegs(clear_rc=False)
+    plot.add_reg(reg)
+    plot.add_reg_vec_all(vec)
+    plot.add_reg_vec_idx(vec, 1)
+    assert len(plot.traces) == 5
+    assert all(not t.clear_rc_on_read for t in plot.traces)
+
+    plot = plot_regs.SkmapPlotRegs()
+    plot.add_reg(reg)
+    assert all(t.clear_rc_on_read for t in plot.traces)
+
+
+def test_clear_rc_checkbox_updates_the_traces():
+    """The 'clear RC' checkbox handler (no window is made, it only touches the
+    traces): switching it changes what the next sample does."""
+    module = setup_module_stub()
+    reg = make_reg(module, 'err', ValueKind.uint, 32, skmap.Acc.rc, 0x100)
+    traces = plot_regs.checked_traces(module, reg, [None])
+
+    class AppStub:
+        on_clear_rc_changed = plot_regs.PlotApp.on_clear_rc_changed
+
+    app = AppStub()
+    app.traces = traces
+    app.clear_rc = True
+
+    app.on_clear_rc_changed(False)
+    assert app.clear_rc is False
+    assert all(not t.clear_rc_on_read for t in traces)
+    app.on_clear_rc_changed(True)
+    assert app.clear_rc is True
+    assert all(t.clear_rc_on_read for t in traces)
+
+
 def test_sample_v_check_marks_failure():
     module = setup_module_stub()
     check = ValueCheck(lambda v: (v % 2) == 0, '(v % 2) == 0')

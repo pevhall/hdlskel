@@ -7,13 +7,14 @@
 #   * -f/--file and --mtu cli options     (mirrors regio/cli_utils.py)
 #   * the whole-tree parse when every module is unknown (-x), see
 #     Module::make_module(..., allow_unkowen)
-#   * the cache file writer               (-w, read_cache_tree_write_to_file)
+#   * the cache file writer               (--read-into-regio-cache-file,
+#     read_cache_tree_write_to_file)
 #
 # The .skmap files were captured from the firmware simulations:
 #   cd fw/tb/skmap/tb_py_skmap_module_recipe && python3 -s ./run.py
-#   ../sw/build/app/skmap/skmap -m -w test/data/test_recipe.skmap
+#   ../sw/build/app/skmap/skmap -m --read-into-regio-cache-file test/data/test_recipe.skmap
 #   cd fw/tb/skmap/tb_py_skmap_tree && python3 -s ./run.py
-#   ../sw/build/app/skmap/skmap -t -m -w test/data/test_tree.skmap
+#   ../sw/build/app/skmap/skmap -t -m --read-into-regio-cache-file test/data/test_tree.skmap
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -140,11 +141,11 @@ fi
 check_has "tree uses box drawing"       "┗" "$TMP/tree.txt"
 
 echo "--- skmap: cache file round trip ---"
-$SKMAP -f "$TREE"   -t -w "$TMP/tree_out.skmap" > /dev/null
+$SKMAP -f "$TREE"   -t --read-into-regio-cache-file "$TMP/tree_out.skmap" > /dev/null
 $SKMAP -f "$TMP/tree_out.skmap" -t              > "$TMP/tree2.txt"
 check "written file re-reads identically" diff -q "$TMP/tree.txt" "$TMP/tree2.txt"
 
-$SKMAP -f "$RECIPE" -m -s -w "$TMP/recipe_out.skmap" > /dev/null
+$SKMAP -f "$RECIPE" -m -s --read-into-regio-cache-file "$TMP/recipe_out.skmap" > /dev/null
 $SKMAP -f "$TMP/recipe_out.skmap" -m -s              > "$TMP/recipe2.txt"
 check "recipe written file re-reads identically" diff -q "$TMP/recipe.txt" "$TMP/recipe2.txt"
 
@@ -187,7 +188,7 @@ echo "--- skmap: clearing read clear registers ---"
 # -c writes zeros to every `read clear` register. The cleared tree must
 # re-read with the rc registers at zero and the other registers untouched
 # (this is the write cache -> regio -> file path).
-$SKMAP -f "$RECIPE" -c -w "$TMP/cleared.skmap"     > /dev/null 2>&1
+$SKMAP -f "$RECIPE" -c --read-into-regio-cache-file "$TMP/cleared.skmap"     > /dev/null 2>&1
 $SKMAP -f "$TMP/cleared.skmap" -m                  > "$TMP/cleared.txt"
 check_has "rc flags cleared"             "flags.*0b00000000" "$TMP/cleared.txt"
 check_has "rc vector cleared"            "regs_rc.*\[ 0, 0, 0 \]" "$TMP/cleared.txt"

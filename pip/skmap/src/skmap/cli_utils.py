@@ -1,16 +1,18 @@
 import argparse
 import logging
+import sys
 # import importlib
 from typing import Optional, Union
 
 from regio.tcp import PORT_DEFAULT
 from regio import RegioOptions
+from regio.cache import RegioCache
 import regio.cli_utils
 
 from skmap.basic import to_rich_str 
 from . import logging as skmap_logging
 from .basic_types import Ass
-from .module import make_module
+from .module import make_module, Module
 from . import print_table_reg_list
 from pathlib import Path
 
@@ -82,9 +84,28 @@ def parse_args_skmap_cli_main(parser : Optional[argparse.ArgumentParser] = None,
     )
 
     parser.add_argument(
-        "-w", "--write",
+        "--read-into-regio-cache-file",
         type=str,
-        help="If specified, write to cache file"
+        metavar="FILE",
+        help="Read the modules into a regio cache file (the state of every "
+             "module: head, constants, variables and external memories), the "
+             "other way of --write-from-regio-cache-file. Reads the tree"
+    )
+
+    parser.add_argument(
+        "--write-from-regio-cache-file",
+        type=str,
+        metavar="FILE",
+        help="Write the modules from a regio cache file, the other way of "
+             "--read-into-regio-cache-file. Reads the tree, then writes every "
+             "module the file has bytes for: the variables and the external "
+             "memories, only those the software can write (Acc.sw_writable, so "
+             "acc rw and wt: a read clear register only takes a clear) are "
+             "written. A module is "
+             "only written when the constants the file "
+             "has are the constants of the module, another constant (or only "
+             "part of the variables of a module) raises an exception and no "
+             "module is written at all"
     )
 
     # -v, -vv, -vvv
@@ -123,14 +144,59 @@ async def make_module_from_args(args, read_tree = True, allow_unknowen = False, 
         await module.read_all_tree(skip_self=True, read_external_mem_cache=read_external_mem_cache)
     return module
 
+def print_regio_cache_overlap(module : Module, cache : RegioCache, tree : bool = True) -> int:
+    """Print for the module (and for its kids, with *tree*) the regions a regio
+    cache has bytes for, and return the number of bytes the two have in common.
+
+    This is what a write from a cache file works out, module by module: the
+    variables it replaces, the constants it has to agree with and the memories it
+    writes. A module the cache has nothing for is shown with 0 B, it is left as it
+    is (see `Module.write_regio_cache_cached`).
+    """
+    total = 0
+    for mod in _walk_modules(module, tree):
+        def size_in_cache(addr : int, size : int) -> int:
+            return sum(len(data) for _, data in cache.region_parts(addr, size))
+
+        var_b = size_in_cache(mod.base_addr_var, mod.size_var)
+        k_b   = size_in_cache(mod.base_addr_k, mod.size_k)
+        lines = [f"variables {var_b} of {mod.size_var} B at {hex(mod.base_addr_var)}",
+                 f"constants {k_b} of {mod.size_k} B at {hex(mod.base_addr_k)}"]
+        total += var_b + k_b
+        for mem in mod.arr_external_mem:
+            mem_b = size_in_cache(mem.base_addr, mem.size)
+            total += mem_b
+            lines.append(f"ext mem {mem.name} {mem_b} of {mem.size} B at {hex(mem.base_addr)}")
+        print(f"  {hex(mod.base_addr)} {mod.name()}: " + ", ".join(lines))
+    return total
+
+def _walk_modules(module : Module, tree : bool) -> list[Module]:
+    """The module, with all its kids when *tree* (the kids have to be made, see
+    `Module.make_tree`)."""
+    if not tree:
+        return [module]
+    mods = [module]
+    for kid in module.kids_cached():
+        if kid is None:
+            continue
+        mods += _walk_modules(kid, tree)
+    return mods
+
 async def main(args):
 
     setup_logging(args)
 
-    module = await make_module_from_args(args, args.tree, allow_unknowen=args.allow_unknowen)
+    # both cache file options work on every module of the tree
+    tree = args.tree \
+        or args.read_into_regio_cache_file is not None \
+        or args.write_from_regio_cache_file is not None
+
+    module = await make_module_from_args(args, tree, allow_unknowen=args.allow_unknowen)
+
+    if tree:
+        await module.make_tree()
 
     if args.tree:
-        await module.make_tree()
         module.print_tree_cached()
 
     if args.map:
@@ -152,6 +218,23 @@ async def main(args):
             print('Clearing all RC regs in module')
             await module.clear_reg_rc()
 
-    if args.write:
-        module.read_cache_tree_write_to_file(args.write)
+    if args.read_into_regio_cache_file is not None:
+        module.read_cache_tree_write_to_file(Path(args.read_into_regio_cache_file))
+        print(f'Write skmap file: {args.read_into_regio_cache_file}')
+
+    if args.write_from_regio_cache_file is not None:
+        cache = RegioCache()
+        cache.load_from_file(Path(args.write_from_regio_cache_file))
+        print(f'Write modules from skmap file: {args.write_from_regio_cache_file}')
+        print('  regions of the tree the file has bytes for:')
+        print(f'  {print_regio_cache_overlap(module, cache)} B in common with the tree')
+        try:
+            # the constants of every module are checked before anything is written
+            done_n = await module.write_regio_cache_tree(cache)
+        except ValueError as e:
+            # the file is not a snapshot of this tree: another constant, or only
+            # part of the variables of a module, nothing was written
+            print(f'error: {e}', file=sys.stderr)
+            sys.exit(1)
+        print(f'  wrote {done_n} module(s) of the tree')
 

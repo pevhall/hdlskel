@@ -360,11 +360,13 @@ class Module(ABC):
             kid.read_cached_into_regio_cache_tree(r_cache, include_const = include_const,
                                                   include_external_mem = include_external_mem)
 
-    def _check_cache_regio_k(self, cache_regio : regio_cache.RegioCache):
+    def _check_cache_regio_const(self, cache_regio : regio_cache.RegioCache):
         """Refuse a `cache_regio` whose constants are not the ones of the module.
 
         Only the bytes of the constant region the cache holds are looked at, a
-        snapshot of the variables alone has none of them.
+        snapshot of the variables alone has none of them and passes. The first
+        byte that is not the same is pointed at, so a cache that is a snapshot of
+        another module (or of a recipe that changed) says which constant it is.
         """
         for addr, data in cache_regio.region_parts(self.base_addr_k, self.size_k):
             cache_addr = addr - self._base_addr
@@ -405,7 +407,7 @@ class Module(ABC):
         not change, so a cache like that is not a snapshot of this module and
         writing its variables would put values in registers they are not for.
         """
-        self._check_cache_regio_k(cache_regio)
+        self._check_cache_regio_const(cache_regio)
 
         parts = cache_regio.region_parts(self._base_addr_var, self._size_var)
         if not parts:
@@ -423,6 +425,29 @@ class Module(ABC):
             self._cache[cache_addr : cache_addr + len(data)] = data
         return True
 
+    def _write_regio_cache_cached_tree_list(self, cache_regio : regio_cache.RegioCache,
+                                            walked : list) -> list:
+        """Walk the module and its kids, every one of them taking its variables
+        from `cache_regio` when it finds them there.
+
+        Returns the modules that were restored, `walked` gets every module of the
+        tree (the memories of a module are written from a snapshot even when the
+        module has no variables in it). A kid that has not been made yet is
+        skipped with a warning (`make_tree` first).
+
+        No device is written here, so a whole tree can be checked before anything
+        is written, see :meth:`write_regio_cache_tree`.
+        """
+        walked.append(self)
+        restored = [self] if self.write_regio_cache_cached(cache_regio) else []
+        for kid in self.kids_cached():
+            if kid is None:
+                log.warning("%s at %d, kid not yet inialised wil not be written from the regio cache",
+                            self.name(), self._base_addr)
+                continue
+            restored += kid._write_regio_cache_cached_tree_list(cache_regio, walked)
+        return restored
+
     def write_regio_cache_cached_tree(self, cache_regio : regio_cache.RegioCache) -> int:
         """Put the module and all its kids back in the state `cache_regio`
         describes, every module taking its variables from it when it has them,
@@ -435,50 +460,97 @@ class Module(ABC):
         `cache_regio`, less than the number of modules of the tree says that some
         of them were not in the snapshot.
         """
-        done_n = 1 if self.write_regio_cache_cached(cache_regio) else 0
-        for kid in self.kids_cached():
-            if kid is None:
-                log.warning("%s at %d, kid not yet inialised wil not be written from the regio cache",
-                            self.name(), self._base_addr)
+        return len(self._write_regio_cache_cached_tree_list(cache_regio, []))
+
+    async def write_var_regs_to_regio(self) -> int:
+        """Write to the device the value the cache of the module holds for every
+        variable register the software can write, one register at a time.
+
+        Which registers those are is `Acc.sw_writable` (rw and wt): the constants
+        and the read only registers cannot be written, a `read clear` register
+        only takes a clear (the value a snapshot holds for one goes in the cache of
+        the software, see :meth:`write_regio_cache_cached`, not in the device) and
+        `na` is the place holder of a register of a module that is not known. A
+        write of the whole variable region (`write_cache`) writes over all of them,
+        which is why a restore from a snapshot goes register by register.
+
+        Returns the number of registers written.
+        """
+        done_n = 0
+        for reg in self._arr_reg_var:
+            if reg.acc.sw_writable is not True:
                 continue
-            done_n += kid.write_regio_cache_cached_tree(cache_regio)
+            await reg.write_bytes(reg.read_bytes_cached())
+            done_n += 1
+        return done_n
+
+    async def write_external_mem_from_regio_cache(self, cache_regio : regio_cache.RegioCache) -> int:
+        """Write to the device the bytes `cache_regio` holds for the external
+        memories the software can write, the same rule as the registers:
+        `Acc.sw_writable` (rw and wt) leaves the constants, the read only
+        memories, the read clear ones and the `na` of a module that is not known
+        alone (see :meth:`write_var_regs_to_regio`).
+
+        A memory the cache has nothing for is left as it is, one it has only part
+        of is written only in that part. The cache of a memory is written with the
+        device, so what the module reads back is what was written.
+
+        Returns the number of memories written.
+        """
+        done_n = 0
+        for mem in self._arr_external_mem:
+            if mem.acc.sw_writable is not True:
+                continue
+            parts = cache_regio.region_parts(mem.base_addr, mem.size)
+            if not parts:
+                continue
+            for part_addr, data in parts:
+                await mem.dev_write(part_addr - mem.base_addr, data)
+            log.info("%s at %d, wrote %d B of external mem %s at %s from the regio cache",
+                     self.name(), self._base_addr,
+                     sum(len(data) for _, data in parts), mem.name, hex(mem.base_addr))
+            done_n += 1
         return done_n
 
     async def write_regio_cache(self, cache_regio : regio_cache.RegioCache) -> bool:
-        """Restore the module from `cache_regio` and write the registers of the
-        device, the other way of :meth:`read_cached_into_regio_cache`.
+        """Restore the module from `cache_regio` and write it to the device, the
+        other way of :meth:`read_cached_into_regio_cache`.
 
-        :meth:`write_regio_cache_cached` fills the cache of the module, `write_cache`
-        brings it to the device, both in one call. Returns the same as
-        :meth:`write_regio_cache_cached`, nothing is written to the device when the
-        cache had nothing for the module.
+        :meth:`write_regio_cache_cached` checks the snapshot and fills the cache of
+        the module, then the registers the software can write go to the device one
+        by one (`write_var_regs_to_regio`) and with them the bytes the snapshot has
+        for the external memories (`write_external_mem_from_regio_cache`).
+
+        Returns True when the module found its variables in `cache_regio`, False
+        when it had nothing for them, then no register is written (the memories
+        still are, they are regions of their own).
         """
-        if not self.write_regio_cache_cached(cache_regio):
-            return False
-        await self.write_cache()
-        return True
+        restored = self.write_regio_cache_cached(cache_regio)
+        if restored:
+            await self.write_var_regs_to_regio()
+        await self.write_external_mem_from_regio_cache(cache_regio)
+        return restored
 
     async def write_regio_cache_tree(self, cache_regio : regio_cache.RegioCache) -> int:
-        """Restore the module and all its kids from `cache_regio` and write the
-        registers of the device, see :meth:`write_regio_cache` and
+        """Restore the module and all its kids from `cache_regio` and write them
+        to the device, see :meth:`write_regio_cache` and
         :meth:`write_regio_cache_cached_tree`.
 
-        Returns the number of modules that were restored and written, the ones
-        `cache_regio` has nothing for are left as they are.
+        Every module of the tree is checked before anything is written to a
+        device: a cache that is not a snapshot of this tree (a module with only
+        part of its variables, a constant with another value) raises and leaves
+        the devices as they are. The memories of a module are written when the
+        cache has bytes for them, also when the module has no variables in it.
 
-        A module that refuses the cache (only part of its variables, another
-        constant) raises and stops the walk, the modules before it are already
-        restored and written, the same as with
-        :meth:`write_regio_cache_cached_tree`.
+        Returns the number of modules whose variables were restored and written.
         """
-        done_n = 1 if await self.write_regio_cache(cache_regio) else 0
-        for kid in self.kids_cached():
-            if kid is None:
-                log.warning("%s at %d, kid not yet inialised wil not be written from the regio cache",
-                            self.name(), self._base_addr)
-                continue
-            done_n += await kid.write_regio_cache_tree(cache_regio)
-        return done_n
+        walked : list[Module] = []
+        restored = self._write_regio_cache_cached_tree_list(cache_regio, walked)
+        for module in restored:
+            await module.write_var_regs_to_regio()
+        for module in walked:
+            await module.write_external_mem_from_regio_cache(cache_regio)
+        return len(restored)
 
     def _byte_idx_add_reg(self, reg):
         self._byte_idx += reg.size

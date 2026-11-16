@@ -13,17 +13,22 @@ Sampling behaviour (both uses):
   * a `v_convert_rd` is applied: the plot shows the value of the module
     user, not the raw bits of the register
   * a `v_check` failing on a sample marks that sample with a red triangle
-  * an `rc` register is cleared (a zero is written back) after it is read
+  * an `rc` register is cleared (a zero is written back) after it is read,
+    so a sample is what happened since the previous one; `--no-clear-rc`,
+    `clear_rc=False` or the **clear RC** checkbox of the option row leave the
+    read clear registers alone (reading then does not change the device, the
+    same difference as the `u` / `U` update keys of `skmap_ui`)
   * a `rw`, `wt` or `k` register gives a warning (plotting them is usually
     not what you want)
   * the axis ranges are fixed when the first samples arrive, they are not
     rescaled after every update
-  * while the plot runs, the option row above it changes the two plot
-    settings live: **Update rate (sample period)** — the period between
-    samples in seconds — and **Points** — the number of samples kept
+  * while the plot runs, the option row above it changes the plot settings
+    live: **Update rate (sample period)** — the period between
+    samples in seconds —, **Points** — the number of samples kept
     per curve (shortening it drops the oldest samples immediately, and
-    the time axis keeps spanning `points x period`). Both are clamped to
-    the range the option row allows: `0.01 .. 3600` seconds and
+    the time axis keeps spanning `points x period`) — and **clear RC** —
+    whether an `rc` register is cleared after it is read. The two numbers are
+    clamped to the range the option row allows: `0.01 .. 3600` seconds and
     `1 .. 1000000` points, `-t` / `-l` and the `SkmapPlotRegs`
     constructor are clamped to it as well (a clamped value is logged)
 

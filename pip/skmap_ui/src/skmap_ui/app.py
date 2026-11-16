@@ -63,11 +63,16 @@ the log ``up`` / ``down`` move it over the logged asserts (the log
 scrolls with it and the selected assert is shown in the log's border
 title), ``enter`` moves the register map cursor onto that assert (the
 shown module is switched when needed) and ``l`` / ``escape`` / ``tab``
-move the cursor back out of the log to the panel it was in.
+move the cursor back out of the log to the panel it was in.  A **click**
+on a logged assert moves the log cursor onto it too (see
+``log_cursor_click``), so the log can be worked with the mouse; a click on
+another panel leaves the log cursor again, the highlighted row drawn away with
+it (see ``log_cursor_exit``).
 
 Assert options: ``--asserts-level`` / the ``L`` key selects the
 ``Ass`` level at which asserts are logged (debug -> info -> warn
--> error -> fatal; lower levels are still evaluated, just not
+-> error -> fatal, it starts at ``warn``; lower levels are still
+evaluated, just not
 logged).  ``--refresh SECS`` / the ``u`` (update) key periodically
 re-reads all registers from the device (``read_all_tree()``),
 re-checks all asserts (logging the triggered ones, if any), updates
@@ -271,7 +276,8 @@ COL_ADDR, COL_T, COL_ACC, COL_NAME, COL_VALUE, COL_DESC = (
 # object stored per table row: a register, a flag, or an external mem
 RowObj = Union[Reg, RFlag, ExternalMem]
 
-#: assert levels the user can select (``--asserts-level`` / ``l`` key)
+#: assert levels the user can select (``--asserts-level`` / ``L`` key, the
+#: default of the app is ``warn``, see ``SkmapUiApp.__init__``)
 asserts_levels = (Ass.debug, Ass.info, Ass.warn, Ass.error, Ass.fatal)
 
 #: periodic refresh periods in seconds (``--refresh`` / ``r`` key);
@@ -419,6 +425,12 @@ class _LogBlock:
     header: Text
     table: Table
     assets: list = field(default_factory=list)
+    #: content line of the log the first row of `assets` is drawn on, the rows
+    #: below it one line each (see `SkmapUiApp.log_cursor_click`, a click in the
+    #: log picks the assert at its line). -1 when the block did not render as one
+    #: line per row (a description that wraps) or was written before the size of
+    #: the log was known, then the rows of this block have no click position.
+    first_row_line: int = -1
 
 
 class AssertLog(RichLog):
@@ -439,6 +451,10 @@ class AssertLog(RichLog):
     while the log cursor is not inside the log every handler below
     returns False (key not handled), the key falls through to those
     bindings and the log keeps scrolling as it always did.
+
+    A click on a logged assert does the same as moving the cursor to it (see
+    :meth:`SkmapUiApp.log_cursor_click`), so the log can be driven with the
+    mouse: click the assert, then ``enter`` to see it in the register map.
     """
 
     def _cursor_in_log(self) -> bool:
@@ -911,11 +927,14 @@ class SkmapUiApp(App):
         self,
         top_module: Module,
         *,
-        asserts_level: Ass = Ass.debug,
+        asserts_level: Ass = Ass.warn,
         refresh: float | None = None,
     ) -> None:
         super().__init__()
         self.top_module = top_module
+        # the log starts at `warn`: what ends up in the log while the app runs is
+        # what a user did wrong, not every debug and info assert of the design
+        # ('L' cycles the level, the border title of the log always shows it)
         self.asserts_level = asserts_level
         # NB: must NOT be named "refresh" — that would shadow App.refresh()
         # and break Textual internals (e.g. screen removal when the keys
@@ -1679,7 +1698,13 @@ class SkmapUiApp(App):
                 )
         self._log_lines.extend(lines)
 
-        self.log_view.write(rich_header)
+        # the log keeps track of the line every triggered assert is drawn on, a
+        # click in the log selects it (see log_cursor_click). The header comes
+        # first, so its height has to be measured before the table goes in.
+        log = self.log_view
+        before_header = len(log.lines)
+        log.write(rich_header)
+        header_lines = len(log.lines) - before_header
         table = Table(expand=True, pad_edge=False, box=None)
         table.add_column("Addr", justify="right", style="cyan", no_wrap=True)
         table.add_column("T", justify="right", style="blue", no_wrap=True)
@@ -1709,12 +1734,25 @@ class SkmapUiApp(App):
                     Text.from_markup(item.read_rich_str_cached()),
                     item.desc,
                 )
-        self.log_view.write(table)
+        # one line for the column names, then one line per triggered assert: that
+        # is where the rows of this block are drawn
+        first_row_line = len(log.lines) + 1
+        before_table = len(log.lines)
+        log.write(table)
+        if len(log.lines) - before_table != 1 + len(log_f) or not header_lines:
+            # a row that wrapped over more than one line, or a write that was only
+            # deferred (the size of the log was not known yet): no line to point at
+            first_row_line = -1
         # the log keeps its own model of what it wrote, one asset per
         # table row: the 'l' log cursor selects one of those rows (see
         # AssertLog / _log_render)
         self._log_blocks.append(
-            _LogBlock(header=rich_header, table=table, assets=list(log_f))
+            _LogBlock(
+                header=rich_header,
+                table=table,
+                assets=list(log_f),
+                first_row_line=first_row_line,
+            )
         )
 
     def _update_log_title(self) -> None:
@@ -1893,7 +1931,8 @@ class SkmapUiApp(App):
     # ------------------------------------------------------------------
 
     def action_cycle_asserts_level(self) -> None:
-        """'l' key: cycle the assert level and re-check the asserts."""
+        """'L' key: cycle the assert level of the log (it starts at `warn`, see
+        `SkmapUiApp.__init__`) and re-check the asserts."""
         idx = asserts_levels.index(self.asserts_level)
         self.asserts_level = asserts_levels[(idx + 1) % len(asserts_levels)]
         self._update_log_title()
@@ -2723,6 +2762,16 @@ class SkmapUiApp(App):
     def on_mouse_down(self, event: events.MouseDown) -> None:
         hit = self._hit_divider(event.screen_x, event.screen_y)
         if hit is None:
+            # not a divider: a click on a logged assert moves the log cursor
+            # there. The event is not stopped, the log still gets it, that is
+            # what focuses it, which the log cursor needs
+            if self._log_nav and not self._click_in_log(event):
+                # a click on another panel leaves the log cursor: the highlighted
+                # row of the assert log goes away with it (log_cursor_exit). The
+                # click is not stopped either, the panel clicked takes the focus
+                self.log_cursor_exit()
+                return
+            self.log_cursor_click(event)
             return
         if hit == "col":
             # double-click on the column boundary: the value column back to
@@ -2829,11 +2878,19 @@ class SkmapUiApp(App):
                 block.table.rows[row].style = (
                     "reverse" if cursor == (index, row) else ""
                 )
+            before_header = len(log.lines)
             log.write(block.header)
+            header_lines = len(log.lines) - before_header
             # a box=None table renders as its header line plus one line
             # per row, so the cursor row's line is easy to point at
             table_start = len(log.lines)
             log.write(block.table)
+            block.first_row_line = (
+                table_start + 1
+                if header_lines
+                and len(log.lines) - table_start == 1 + len(block.assets)
+                else -1
+            )
             if cursor is not None and cursor[0] == index:
                 target = table_start + 1 + cursor[1]
         log.auto_scroll = auto_scroll
@@ -2848,7 +2905,8 @@ class SkmapUiApp(App):
         logged asserts (the log scrolls with it, the selected assert is
         named in the log's border title), enter highlights the selected
         assert in the register map and 'l' / escape / tab move the cursor
-        back out of the log (see AssertLog).
+        back out of the log (see AssertLog). A click on a logged assert
+        moves the cursor there too (see log_cursor_click).
         """
         if self._log_nav:
             self.log_cursor_exit()
@@ -2865,7 +2923,10 @@ class SkmapUiApp(App):
         self._log_render(scroll=True)
 
     def log_cursor_exit(self) -> None:
-        """Leave the log: the cursor goes back to the panel it came from."""
+        """Leave the log: the cursor goes back to the panel it came from and the
+        highlighted row of the log is drawn away again (`_log_render` without a
+        log cursor).  Keys `l` / escape / tab do this, so does a click on another
+        panel (see `on_mouse_down`)."""
         if not self._log_nav:
             return
         widget = self._log_nav_return
@@ -2899,6 +2960,71 @@ class SkmapUiApp(App):
             return
         index, row = entries[self._log_nav_idx]
         self._show_asset(self._log_blocks[index].assets[row])
+
+    def _click_in_log(self, event: events.MouseDown) -> bool:
+        """Is the click inside the assert log (its content, the border is not
+        part of it)?  False when the log is not shown (the regio tab)."""
+        log = self.log_view
+        return (log.is_mounted and log.is_on_screen
+                and log.content_region.contains(int(event.screen_x), int(event.screen_y)))
+
+    def log_cursor_click(self, event: events.MouseDown) -> bool:
+        """A click inside the assert log puts the log cursor on the logged assert
+        drawn at the line of the click, the same as moving it there with ``l`` and
+        ``up`` / ``down``: from now on the log cursor is inside the log, the
+        selected assert is named in the border title of the log and ``enter``
+        shows it in the register map.
+
+        Returns False (nothing moves) when the click is not inside the log or not
+        on a logged assert: the log is hidden (regio tab), the line is a block
+        header or empty space, or the rows of that block have no line to point at
+        (see `_LogBlock.first_row_line`).  A click outside the log leaves the log
+        cursor, that is done by `on_mouse_down`.
+        """
+        log = self.log_view
+        if not self._click_in_log(event):
+            return False
+        content = log.content_region
+        # what RichLog draws at that line: how far the log is scrolled plus the
+        # line inside the view (RichLog keeps every line the height it was
+        # written with, so a resize does not move the rows)
+        line = int(log.scroll_offset.y) + int(event.screen_y) - content.y
+        self._log_ensure_row_lines()
+        idx = self._log_entry_at_line(line)
+        if idx is None or idx >= len(self._log_entries()):
+            return False
+        if not self._log_nav:
+            # the cursor came in from outside: remember where it came from
+            self._log_nav_return = self.focused
+        self._log_nav = True
+        self._log_nav_idx = idx
+        log.focus()
+        self._log_render(scroll=True)
+        return True
+
+    def _log_ensure_row_lines(self) -> None:
+        """Have the lines of the logged asserts been recorded?
+
+        A :class:`~textual.widgets.RichLog` write before its size is known is
+        deferred (see `RichLog.write`), so the block the first assert check
+        appends is not drawn yet at that moment and has no line to point at.
+        Redrawing the log draws it for real and records the lines, which is what a
+        click in the log does first (`log_cursor_click`).
+        """
+        if any(block.first_row_line < 0 for block in self._log_blocks):
+            self._log_render(scroll=False)
+
+    def _log_entry_at_line(self, line: int) -> Optional[int]:
+        """Index into `_log_entries()` of the assert drawn at content line
+        `line` of the log, None when that line is not an assert row."""
+        entry = 0
+        for block in self._log_blocks:
+            n = len(block.assets)
+            if block.first_row_line >= 0:
+                if block.first_row_line <= line < block.first_row_line + n:
+                    return entry + (line - block.first_row_line)
+            entry += n
+        return None
 
     def _show_asset(self, obj: RowObj) -> bool:
         """Show an asset's row in the register map and put the table cursor
@@ -3138,9 +3264,8 @@ class SkmapUiApp(App):
         value = _parse_flag(flag, inp.value)
         if value is None:
             self.notify(
-                f"{flag.name}: {inp.value!r} is not a flag value ({
-                    '0 / 1 / true / false' if flag.vec_len is None
-                    else '0b-binary, decimal or 0x-hex'})",
+                # older version of python have an issue with putting new lines withing the f string's { }
+                f"{flag.name}: {inp.value!r} is not a flag value ({'0 / 1 / true / false' if flag.vec_len is None else '0b-binary, decimal or 0x-hex'})",
                 severity="warning",
             )
             return  # the focus and the input stay, the value can be fixed
@@ -3986,9 +4111,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--asserts-level",
-        default="debug",
+        default="warn",
         choices=[ass.name for ass in asserts_levels],
-        help="Assert level (default: debug); asserts at or above this "
+        help="Assert level (default: warn); asserts at or above this "
              "level are logged. Cycle at runtime with the 'L' key.",
     )
     parser.add_argument(

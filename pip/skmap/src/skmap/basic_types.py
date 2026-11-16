@@ -4,7 +4,7 @@ from .basic import promote_to_sw_w
 
 SKMAP_VER_MAJOR = 1
 SKMAP_VER_MINOR = 1
-SKMAP_VER_PATCH = 2
+SKMAP_VER_PATCH = 3
 
 SKMAP_VER_STR = f'v{SKMAP_VER_MAJOR}.{SKMAP_VER_MINOR}.{SKMAP_VER_PATCH}'
 SKMAP_WORD_BYTES = 4
@@ -30,6 +30,17 @@ class Acc(Enum):
             Acc.k:  False,
             Acc.ro: False,
             Acc.rc: False,
+            Acc.rw: True,
+            Acc.wt: True,
+        }[self]
+
+    @property
+    def sw_setable(self) -> Optional[bool]:
+        return {
+            Acc.na: None,
+            Acc.k:  False,
+            Acc.ro: False,
+            Acc.rc: True,
             Acc.rw: True,
             Acc.wt: True,
         }[self]

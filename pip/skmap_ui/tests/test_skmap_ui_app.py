@@ -98,6 +98,23 @@ def _last_block(lines: list[str]) -> list[str]:
     return []
 
 
+async def _press_L(app, pilot, max_pause=500):
+    """Press 'L' and wait until the assert check it starts has finished.
+
+    Cycling the level runs the check in a worker (see
+    `action_cycle_asserts_level`), and a check that is still running makes the
+    next one be skipped (`_asserts_checking`). The time stamp of the last check is
+    what says the check ran, also when it logged nothing (`_note_assert_check`).
+    """
+    checked_at = app.last_assert_time
+    await pilot.press("L")
+    for _ in range(max_pause):
+        await pilot.pause()
+        if app.last_assert_time != checked_at and not app._asserts_checking:
+            return app.asserts_level
+    raise AssertionError("pressing 'L' did not finish an assert check")
+
+
 def _n_blocks(lines: list[str]) -> int:
     """Number of time-stamped blocks in the log."""
     return sum(1 for line in lines if "triggered, worst:" in line)
@@ -721,7 +738,7 @@ def test_external_mem_node():
 def test_asserts_logged():
     async def run():
         top = make_demo()
-        app = SkmapUiApp(top)
+        app = SkmapUiApp(top, asserts_level=Ass.debug)
         async with app.run_test() as pilot:
             await _wait_asserts(app, pilot)
 
@@ -914,7 +931,7 @@ def test_unknown_kid_partial_asserts():
 
 def test_clear_log():
     async def run():
-        app = SkmapUiApp(make_demo())
+        app = SkmapUiApp(make_demo(), asserts_level=Ass.debug)
         async with app.run_test() as pilot:
             await _wait_asserts(app, pilot)
             assert len(app._log_lines) > 3
@@ -2201,54 +2218,82 @@ def test_clear_triggered_clears_shown_module_rc():
 
 
 def test_cycle_asserts_level():
+    """'L' cycles the level of the logged asserts, from its default `warn`.
+
+    The demo module has three asserts, an `error` (STATUS), a `warn` (f0) and an
+    `info` (V_EVENT): at the default only the first two are logged, `fatal` logs
+    nothing at all (and appends no block), `debug` and `info` log all three.
+    """
     async def run():
         top = make_demo()
         app = SkmapUiApp(top)
-        assert app.asserts_level == Ass.debug
+        assert app.asserts_level == Ass.warn     # the default of the app
         async with app.run_test() as pilot:
             await _wait_asserts(app, pilot)
-            assert "3 triggered" in app._log_lines[0]
+            assert "2 triggered" in app._log_lines[0]
+            assert "asserts level >= warn" in app._log_lines[0]
+            assert "V_EVENT" not in "\n".join(app._log_lines)
             n0 = _n_blocks(app._log_lines)
             assert n0 == 1  # the initial check appended one block
 
-            # L: info -> all three still logged (V_EVENT is info);
-            # the check appends a new block (the log grows)
-            await pilot.press("L")
-            await pilot.pause()
-            assert app.asserts_level == Ass.info
+            # L: error -> only STATUS in the new block
+            assert await _press_L(app, pilot) == Ass.error
             await _wait_log(
                 app, pilot,
                 lambda ls: _n_blocks(ls) == n0 + 1
-                and "asserts level >= info" in _last_block(ls)[0],
-            )
-            assert "3 triggered, worst: error" in _last_block(app._log_lines)[0]
-
-            # L: warn -> V_EVENT (info) drops out of the new block
-            await pilot.press("L")
-            await pilot.pause()
-            assert app.asserts_level == Ass.warn
-            await _wait_log(
-                app, pilot,
-                lambda ls: _n_blocks(ls) == n0 + 2
-                and "2 triggered" in _last_block(ls)[0],
-            )
-            assert "V_EVENT" not in "\n".join(_last_block(app._log_lines))
-
-            # L: error -> only STATUS in the new block
-            await pilot.press("L")
-            await pilot.pause()
-            assert app.asserts_level == Ass.error
-            await _wait_log(
-                app, pilot,
-                lambda ls: _n_blocks(ls) == n0 + 3
-                and "1 triggered" in _last_block(ls)[0],
+                and "asserts level >= error" in _last_block(ls)[0],
             )
             joined = "\n".join(_last_block(app._log_lines))
+            assert "1 triggered" in joined
             assert "STATUS" in joined
             assert "f0" not in joined
 
+            # L: fatal -> the demo has no fatal assert, the check runs but has
+            # nothing to log, so the log does not grow
+            assert await _press_L(app, pilot) == Ass.fatal
+            assert _n_blocks(app._log_lines) == n0 + 1
+            assert "level >= fatal" in app.log_view.border_title
+            assert not app.last_asserts
+
+            # L: from fatal the cycle starts again, debug logs all three
+            assert await _press_L(app, pilot) == Ass.debug
+            await _wait_log(
+                app, pilot,
+                lambda ls: _n_blocks(ls) == n0 + 2
+                and "3 triggered" in _last_block(ls)[0],
+            )
+            assert "V_EVENT" in "\n".join(_last_block(app._log_lines))
+
+            # L: info -> V_EVENT is an info assert, still all three
+            assert await _press_L(app, pilot) == Ass.info
+            await _wait_log(
+                app, pilot,
+                lambda ls: _n_blocks(ls) == n0 + 3
+                and "3 triggered" in _last_block(ls)[0],
+            )
+
             # the log border title tracks the current options
-            assert "level >= error" in app.log_view.border_title
+            assert "level >= info" in app.log_view.border_title
+    _run(run())
+
+
+def test_the_log_starts_at_warn():
+    """The logging of the app starts at `warn`: what is wrong, not every debug
+    and info assert of the design (the level is cycled with 'L', the border title
+    of the log always shows it)."""
+
+    async def run():
+        top = make_demo()
+        app = SkmapUiApp(top)
+        assert app.asserts_level == Ass.warn
+        async with app.run_test() as pilot:
+            await _wait_asserts(app, pilot)
+            assert "asserts level >= warn" in app._log_lines[0]
+            assert "2 triggered" in app._log_lines[0]
+            names = {getattr(i, "name", None) for i in app.last_asserts}
+            assert names == {"f0", "STATUS"}
+            assert "V_EVENT" not in "\n".join(app._log_lines)
+            # 'L' is what raises it again, see test_cycle_asserts_level
     _run(run())
 
 
@@ -2278,7 +2323,7 @@ def test_refresh_appends_log_and_clears_rc():
     registers so they do not re-trigger on the next refresh."""
     async def run():
         top = make_demo()
-        app = SkmapUiApp(top, refresh=0.1)
+        app = SkmapUiApp(top, refresh=0.1, asserts_level=Ass.debug)
         async with app.run_test() as pilot:
             await _wait_asserts(app, pilot)
             pmu = top.kids_cached()[1]
@@ -2525,22 +2570,31 @@ def test_cli_asserts_level_option():
     import subprocess
     import sys
 
-    proc = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "skmap_ui",
-            "--demo",
-            "--smoke",
-            "--asserts-level",
-            "error",
-            "--refresh",
-            "0",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
+    def smoke(*extra):
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "skmap_ui",
+                "--demo",
+                "--smoke",
+                "--refresh",
+                "0",
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+
+    # the default: warn and above, the info assert of the demo is not logged
+    proc = smoke()
+    assert proc.returncode == 0, proc.stderr
+    assert "asserts=2" in proc.stdout
+    assert "asserts level >= warn" in proc.stdout
+    assert "V_EVENT" not in proc.stdout
+
+    proc = smoke("--asserts-level", "error")
     assert proc.returncode == 0, proc.stderr
     assert "1 triggered, worst: error" in proc.stdout
     assert "STATUS" in proc.stdout
@@ -3547,7 +3601,7 @@ def test_x_clears_shown_module_rc_and_triggered_rc_asserts():
     triggered assert (the log checks the whole tree)."""
     async def run():
         top = make_demo()
-        app = SkmapUiApp(top)
+        app = SkmapUiApp(top, asserts_level=Ass.debug)
         async with app.run_test(size=(90, 30)) as pilot:
             await _wait_asserts(app, pilot)
             sysctrl = top.kids_cached()[0]
@@ -4093,7 +4147,7 @@ def test_log_cursor_moves_and_leaves():
     longer cycles the assert level (that is 'L' now)."""
 
     async def run():
-        app = SkmapUiApp(make_demo())
+        app = SkmapUiApp(make_demo(), asserts_level=Ass.debug)
         async with app.run_test(size=(140, 40)) as pilot:
             await _wait_asserts(app, pilot)
             level = app.asserts_level
@@ -4191,7 +4245,7 @@ def test_log_cursor_enter_highlights_the_assert():
 
     async def run():
         top = make_demo()
-        app = SkmapUiApp(top)
+        app = SkmapUiApp(top, asserts_level=Ass.debug)
         async with app.run_test(size=(140, 40)) as pilot:
             await _wait_asserts(app, pilot)
             pmu = top.kids_cached()[1]
@@ -4240,6 +4294,154 @@ def test_log_cursor_enter_highlights_the_assert():
     _run(run())
 
 
+def test_a_click_in_the_log_selects_that_assert():
+    """A click on a logged assert moves the log cursor onto it, the same as
+    pressing 'l' and walking there with up / down.
+
+    From there the log cursor behaves as it always did: up / down carry on from
+    the clicked row, the border title names the assert and enter puts the
+    register map cursor on it. A click that is not on a logged assert (the header
+    line of a block) leaves the log cursor where it is.
+    """
+
+    async def run():
+        top = make_demo()
+        app = SkmapUiApp(top, asserts_level=Ass.debug)
+        async with app.run_test(size=(140, 40)) as pilot:
+            await _wait_asserts(app, pilot)
+            entries = app._log_entries()
+            assert len(entries) == 3
+            assert app._log_nav is False
+            # the first check ran before the log had a size, its rows are only
+            # drawn (and their lines recorded) when the log is redrawn, the same
+            # thing a click does first (see _log_ensure_row_lines)
+            app._log_ensure_row_lines()
+            await pilot.pause()
+
+            def line_of(idx : int) -> int:
+                """the content line the log draws entry `idx` on"""
+                block, row = entries[idx]
+                line = app._log_blocks[block].first_row_line
+                assert line >= 0, "the log did not record the line of its rows"
+                return line + row
+
+            async def click(idx : int) -> None:
+                """click the line of entry `idx`: the log draws content line `n`
+                at `content_region.y + n - scroll_offset.y`"""
+                where = app.log_view.content_region
+                y = where.y + line_of(idx) - int(app.log_view.scroll_offset.y)
+                await pilot.mouse_down(None, (where.x + 3, y))
+                await pilot.mouse_up(None, (where.x + 3, y))
+
+            def selected_name() -> str:
+                block, row = app._log_entries()[app._log_nav_idx]
+                return getattr(app._log_blocks[block].assets[row], "name", "")
+
+            # the first logged assert: the log cursor goes into the log
+            await click(0)
+            await pilot.pause()
+            assert app._log_nav is True
+            assert app._log_nav_idx == 0
+            assert app.app.focused is app.log_view
+            assert f"cursor 1/{len(entries)}" in app.log_view.border_title
+
+            # the cursor carries on from the clicked row, not from the newest
+            await pilot.press("down")
+            await pilot.pause()
+            assert app._log_nav_idx == 1
+
+            # a click further down moves it again, and enter shows the register
+            # of the clicked assert in the map (V_EVENT lives in a kid module)
+            pmu = top.kids_cached()[1]
+            v_event = pmu.arr_reg_var[0]
+            assert v_event.name == "V_EVENT"
+            idx_v = next(i for i, (b, r) in enumerate(entries)
+                         if app._log_blocks[b].assets[r] is v_event)
+            await click(idx_v)
+            await pilot.pause()
+            assert app._log_nav_idx == idx_v
+            assert selected_name() == "V_EVENT"
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app._row_module is pmu
+            assert app._row_objs[app._row_keys[app.table.cursor_row]] is v_event
+
+            # a click on the header line of a block (the line above its first
+            # row) is not an assert, the log cursor does not move
+            app.log_cursor_exit()
+            assert app._log_nav is False
+            where = app.log_view.content_region
+            y = where.y + line_of(0) - 1 - int(app.log_view.scroll_offset.y)
+            await pilot.mouse_down(None, (where.x + 3, y))
+            await pilot.mouse_up(None, (where.x + 3, y))
+            await pilot.pause()
+            assert app._log_nav is False
+
+    _run(run())
+
+
+def test_a_click_on_another_panel_leaves_the_log_cursor():
+    """A click outside the assert log leaves the log cursor: the highlighted row
+    is drawn away again and the border title stops naming an assert.  A click
+    inside the log that is not on a logged assert leaves the cursor where it is.
+    """
+
+    async def run():
+        top = make_demo()
+        app = SkmapUiApp(top, asserts_level=Ass.debug)
+        async with app.run_test(size=(140, 40)) as pilot:
+            await _wait_asserts(app, pilot)
+            await _select_node(app, _find_node(app, top), pilot)
+            assert "cursor " not in app.log_view.border_title
+
+            async def click(widget) -> None:
+                region = widget.region
+                x = region.x + region.width // 2
+                y = region.y + region.height // 2
+                await pilot.mouse_down(None, (x, y))
+                await pilot.mouse_up(None, (x, y))
+                await pilot.pause()
+
+            async def click_log_line(y : int) -> None:
+                where = app.log_view.content_region
+                await pilot.mouse_down(None, (where.x + 3, y))
+                await pilot.mouse_up(None, (where.x + 3, y))
+                await pilot.pause()
+
+            # the register map: the log cursor is left, its row is not highlighted
+            await pilot.press("l")
+            await pilot.pause()
+            assert app._log_nav is True
+            assert "cursor " in app.log_view.border_title
+            await click(app.table)
+            assert app._log_nav is False
+            assert app._log_nav_idx == -1
+            assert "cursor " not in app.log_view.border_title
+
+            # the tree does the same
+            await pilot.press("l")
+            await pilot.pause()
+            assert app._log_nav is True
+            await click(app.tree_view)
+            assert app._log_nav is False
+            assert "cursor " not in app.log_view.border_title
+
+            # a click on the header line of a block is inside the log, so the log
+            # cursor stays where it is
+            await pilot.press("l")
+            await pilot.pause()
+            idx = app._log_nav_idx
+            block, row = app._log_entries()[idx]
+            line = app._log_blocks[block].first_row_line
+            assert line >= 0, "the log did not record the line of its rows"
+            await click_log_line(line - 1 - int(app.log_view.scroll_offset.y)
+                                 + app.log_view.content_region.y)
+            assert app._log_nav is True
+            assert app._log_nav_idx == idx
+
+    _run(run())
+
+
 def test_update_U_does_not_clear_rc():
     """'U' (update, no RC) cycles the same periods as 'u' and keeps
     reading and logging, but clears nothing: an rc register somebody
@@ -4247,7 +4449,7 @@ def test_update_U_does_not_clear_rc():
 
     async def run():
         top = make_demo()
-        app = SkmapUiApp(top)
+        app = SkmapUiApp(top, asserts_level=Ass.debug)
         async with app.run_test() as pilot:
             await _wait_asserts(app, pilot)
             pmu = top.kids_cached()[1]

@@ -43,8 +43,8 @@ currently displayed is **highlighted** (bold bright blue).
 | `enter` | tree: open the register map of the node under the cursor; table: **edit** the value of the row under the cursor (a register, a vector lane or a **flag**, see below) |
 | `left` / `right` | collapse / expand the tree node under the cursor (`space` toggles too) |
 | `a` | re-run `make_tree()` + `check_assert_tree_cached()` and append the triggered asserts to the log |
-| `l` | **log cursor**: move the cursor into the assert log (it does not cycle the assert level any more — that is `L`).  While it is inside the log, `up` / `down` move it over the logged asserts (the log scrolls with it and its border title names the selected one), `enter` moves the register map cursor onto that assert (switching the shown module when needed) and `l` / `escape` / `tab` move the cursor back out of the log, to the panel it came from (see *Assert log*) |
-| `L` | cycle the **assert level** (debug → info → warn → error → fatal): asserts below the level are no longer logged (see *Assert log*) |
+| `l` | **log cursor**: move the cursor into the assert log (it does not cycle the assert level any more — that is `L`).  While it is inside the log, `up` / `down` move it over the logged asserts (the log scrolls with it and its border title names the selected one), `enter` moves the register map cursor onto that assert (switching the shown module when needed) and `l` / `escape` / `tab` move the cursor back out of the log, to the panel it came from (see *Assert log*). A **click** on a logged assert moves the cursor there too, a click on another panel leaves the log cursor |
+| `L` | cycle the **assert level** (debug → info → warn → error → fatal, it starts at `warn`): asserts below the level are no longer logged (see *Assert log*) |
 | `u` | cycle the **update period** (off → 1 → 5 → 30 s): every period the app calls `Module.read_all_tree()`, re-checks the asserts (appending any triggered ones to the log) and clears the `rc` registers (see *Assert log*) |
 | `U` | **update, no RC**: cycles the *same* update periods as `u` and does the same periodic read + re-check + log, but the update then clears **nothing** (neither `clear_reg_rc()` nor `clear_assert_tree()`), for a SoC where other software serves the `rc` registers too (the log border title shows `keep RC`, see *Assert log*) |
 | `R` | **read all**: a one-shot read — calls `Module.read_all()` on *every* module (registers + external mem caches, from the device), then re-checks the asserts (appending a block to the log if any are triggered) and updates the shown *Value* cells.  Unlike the periodic update it clears **nothing** and does **not** move the row cursor |
@@ -306,7 +306,7 @@ re-logs an `rc` assert if it was re-triggered in the meantime, while
 
 The log view's border shows the **date and time of the last assert check
 and what it found**, plus the current options, e.g.
-`asserts (level >= debug)  ·  last check: 2026-08-30 05:54:04  ·  3
+`asserts (level >= warn)  ·  last check: 2026-08-30 05:54:04  ·  2
 triggered, worst error  ·  update: 5 s` (or `update: off`, plus
 `·  keep RC` for the `U` update).  A check that found nothing says
 `nothing triggered`, so the empty log of a healthy module is clearly a
@@ -317,10 +317,16 @@ cursor is inside the log it also names the assert the cursor is on:
 ### Log cursor (`l`)
 
 A plain log only scrolls; `l` gives it a **cursor over the logged
-asserts** (one entry per table row of every logged block):
+asserts** (one entry per table row of every logged block). Clicking a
+logged assert moves the cursor there as well, so the log can be worked
+with the mouse: click the assert, `enter` to see it in the register map.
+A click on any other panel (the tree, the register map) leaves the log
+cursor again, the highlighted row drawn away with it.
 
 | key | inside the log |
 |-----|----------------|
+| click | put the cursor on the logged assert at that line (a click on a block header, or anywhere that is not a logged assert, leaves the cursor where it is) |
+| click outside the log | leave the log cursor, its highlighted row is drawn away (the same as `l`, `escape` and `tab`) |
 | `up` / `down` | move the cursor to the previous / next logged assert — the log scrolls with it, the selected row is drawn reversed and named in the border title |
 | `enter` | put the **register map cursor on that assert**: the module / external mem of the assert is shown (its tree node highlighted) and the row cursor lands on its row; the cursor stays inside the log to pick another assert |
 | `l`, `escape`, `tab` | leave the log: the cursor goes back to the panel it came from (the tree or the register map) — inside the log `tab` does **not** cycle the two panels |
@@ -337,7 +343,7 @@ The four options:
 
 | option | CLI | key | effect |
 |--------|-----|-----|--------|
-| assert level | `--asserts-level {debug,info,warn,error,fatal}` (default `debug`) | `L` | asserts below the level still count for the *worst* level, but are **not** listed in the log; the `l` key is the log cursor (see *Log cursor*) |
+| assert level | `--asserts-level {debug,info,warn,error,fatal}` (default `warn`) | `L` | asserts below the level still count for the *worst* level, but are **not** listed in the log — the log starts at `warn`, so it shows what is wrong and not every debug and info assert of the design; the `l` key is the log cursor (see *Log cursor*) |
 | update period | `--refresh SECS` (default `0` = off) | `u` (cycles off/1/5/30) | every period the app 1. calls `Module.read_all_tree()` (all registers of the whole tree, including external mem caches, are **read from the device**), 2. re-checks the asserts — appending a block to the log if any are triggered — and updates the *Value* cells of the displayed table, and 3. clears all `rc` registers of the *selected* module via `Module.clear_reg_rc()` and the triggered asserts of the *whole tree* via `Module.clear_assert_tree()`, so the next update only logs **new** events. Register writes made while an update / read-all is in progress are **held** until it has finished (see *Editing register values*) |
 | read all | — | `R` | a **one-shot** read: calls `Module.read_all()` on every module (registers + external mem caches, from the device), then re-checks the asserts (appending a block to the log if any are triggered) and updates the shown *Value* cells — clears **nothing** (the `rc` registers stay set) |
 | update, no RC | — | `U` | the same periodic update as `u` (same periods, same read + re-check + log), but the update clears **nothing** — for a SoC where other software serves the `rc` registers (see *Clearing `rc` registers*) |
@@ -422,7 +428,7 @@ skmap-ui -i <host> -p <port> -a 0x40000000 -I module.py  # live TCP
 | `-i/--host`, `-p/--port` | connect to a live regio over TCP |
 | `-a/--addr` | module regio address (default `0`, decimal or `0x`-prefixed) |
 | `-I/--import` | python module name **or** generated skmap module `.py` path to import first (its `skmap.register_Module` calls make the head IDs known); repeatable; replaces the old `-m/--module-file` |
-| `--asserts-level` | initial assert level (see *Assert log*); cycle at runtime with `L` |
+| `--asserts-level` | initial assert level, `warn` by default (see *Assert log*); cycle at runtime with `L` |
 | `--refresh` | initial refresh (update) period in seconds, `0` = off (see *Assert log*); cycle at runtime with `u` |
 | `--smoke` | headless: start, wait for the assert check, print the result and exit |
 

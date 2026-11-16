@@ -28,7 +28,8 @@ Or from your own application::
 The same sampling behaviour is used both ways: a ``v_convert_rd`` is applied
 (the value of the module user is plotted, not the raw register bits), a
 ``v_check`` failing on a sample marks it with a red triangle and an ``rc``
-register is cleared after it is read.
+register is cleared after it is read (``--no-clear-rc``, ``clear_rc=False``,
+or the 'clear RC' checkbox of the plot leave the read clear registers alone).
 
 The implementation is in :mod:`skmap_plot_regs.app`; this project is separate
 from ``skmap`` so the skmap package itself does not depend on pyqtgraph.
@@ -41,8 +42,10 @@ from skmap_plot_regs.app import (
     LENGTH_MIN,
     PERIOD_MAX,
     PERIOD_MIN,
+    PlotApp,
     SkmapPlotRegs,
     Trace,
+    checked_traces,
     clamp_length,
     clamp_period,
     find_reg,
@@ -57,11 +60,13 @@ from skmap_plot_regs.app import (
 
 __all__ = [
     "SkmapPlotRegs",
+    "PlotApp",
     "Trace",
     "PERIOD_MIN",
     "PERIOD_MAX",
     "LENGTH_MIN",
     "LENGTH_MAX",
+    "checked_traces",
     "clamp_length",
     "clamp_period",
     "find_reg",
