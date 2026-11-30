@@ -120,7 +120,11 @@ class ExternalMemVec(ExternalMemCached):
 
     def read_idx_uint_cached(self, idx : int) -> int:
         b = self.read_idx_bytes_cached(idx)
-        return int.from_bytes(b, byteorder='little')
+        value_int = int.from_bytes(b, byteorder='little')
+        # Mask to the value width, an element can be wider than the value
+        # (e.g. 12 bit values in 2 byte elements, 8 bit chars in 4 byte
+        # elements). read_idx_sint_cached() sign extends from this value.
+        return value_int & ((1 << self.value_type.width) - 1)
 
     async def read_idx_uint(self, idx : int) -> int:
         _ = await self.read_idx_bytes(idx)
@@ -176,7 +180,28 @@ class ExternalMemVec(ExternalMemCached):
         self.write_idx_bytes_cached(idx, b)
         await self.write_idx_cache(idx)
 
+    def check_value_fits_reg(self, value : int):
+        """Raise when a value does not fit the width of a mem element.
+
+        Same check as `Reg.check_value_fits_reg()`, an external mem has no
+        `v_check` / `v_convert` so the width is all there is to check. Bits
+        above the value width can not be stored: `read_idx_uint_cached()`
+        masks them away, so a value that does not fit would silently read
+        back as another one.
+        """
+        value_int = int(value)
+        width = self.value_type.width
+        if self.value_type.kind == ValueKind.sint:
+            lo, hi = -(1<<(width-1)), (1<<(width-1))-1
+        else:
+            lo, hi = 0, (1<<width)-1
+        if not lo <= value_int <= hi:
+            raise ValueError(f'for ext mem {self.name} value {value_int} does not fit '
+                             f'{self.value_type_str()} [{lo} , {hi}]')
+
     def write_idx_uint_cached(self, idx : int, val : int):
+        # val is the value stored in this element of the mem
+        self.check_value_fits_reg(val)
         b = val.to_bytes(self.elem_size, byteorder='little', signed=False)
         self.write_idx_bytes_cached(idx, b)
 
@@ -185,6 +210,7 @@ class ExternalMemVec(ExternalMemCached):
         await self.write_idx_cache(idx)
 
     def write_idx_sint_cached(self, idx : int, val : int):
+        self.check_value_fits_reg(val)
         b = val.to_bytes(self.elem_size, byteorder='little', signed=True)
         self.write_idx_bytes_cached(idx, b)
 

@@ -17,10 +17,10 @@ Layout (skmap tab)::
     | footer                                                    |
     +-----------------------------------------------------------+
 
-The workspace is **tabbed** (keys ``1`` / ``2`` switch, the strip
-shows them as ``1 skmap`` / ``2 regio``): the first tab (``1 skmap``)
+The workspace is **tabbed** (keys ``9`` / ``0`` switch, the strip
+shows them as ``9 skmap`` / ``0 regio``): the first tab (``9 skmap``)
 is the register map above (tree + table + assert log), the second
-(``2 regio``) a **regio tab** hosting the embedded ``regio_ui`` view (its ``RegioUiView``),
+(``0 regio``) a **regio tab** hosting the embedded ``regio_ui`` view (its ``RegioUiView``),
 which then uses the **full page** (the assert log belongs to the
 register-map tab and is not shown on the regio tab).  A
 ``regio_ui.RegioTap`` attaches to the same regio device this app uses,
@@ -30,6 +30,19 @@ operations through the same device.  The view starts **not capturing**
 so the boot-time traffic does not flood it — the ``p`` key (the view's
 own binding) starts / stops the capture; regio_ui run on its own
 captures from the start.
+
+The three panes of the skmap tab are shown / hidden with ``1`` / ``2`` /
+``3`` (module tree / register map — with the value input line that
+edits its rows — / assert log).  The panes that stay take the space a
+hidden one frees (see ``_reflow_panes``) and get their size back when it
+returns; a pane a key needs is shown again by it (``l`` brings the log
+back, enter on a logged assert the register map), and hiding the focused
+pane moves the focus to a pane that stays.
+
+The ``/`` key opens the **settings palette**: the periodic update
+(on / off, its rate in seconds as any float, and what it reads), the
+assert log level and the ``+`` / ``-`` step increment — see the update
+options below and :mod:`skmap_ui.settings`.
 
 Pass a real ``skmap.Module`` (e.g. built with ``make_module``):
 
@@ -74,19 +87,20 @@ Assert options: ``--asserts-level`` / the ``L`` key selects the
 -> error -> fatal, it starts at ``warn``; lower levels are still
 evaluated, just not
 logged).  ``--refresh SECS`` / the ``u`` (update) key periodically
-re-reads all registers from the device (``read_all_tree()``),
-re-checks all asserts (logging the triggered ones, if any), updates
-the register map, then clears all ``rc`` registers of the *selected*
-module (``clear_reg_rc()`` — the register map only shows that
-module) and the triggered asserts of the *whole tree*
-(``clear_assert_tree()`` — the log checks recursively) so the next
-refresh only logs new events (0 = off).  The ``U`` (update, no RC) key
-cycles the *same* update periods as ``u``, but the periodic update then
-does **not** clear anything: it reads all registers and re-checks / logs
-the triggered asserts, but neither ``clear_reg_rc()`` nor
-``clear_assert_tree()`` is called — for a SoC where other software also
-clears the ``rc`` registers and the TUI must not clash with it (the log
-title shows ``keep RC``).  The ``R`` (read all) key
+re-reads from the device what the settings select (the ``/`` key: the
+registers the register map shows, every register of the tree that
+carries an assert, or both — by default both), re-checks all asserts
+(logging the triggered ones, if any), updates the register map, then
+clears the ``rc`` registers *it read*: all ``rc`` registers of the
+*selected* module (``clear_reg_rc()`` — the register map only shows that
+module) and — when the assert registers were in the read — the triggered
+asserts of the *whole tree* (``clear_assert_tree()`` — the log checks
+recursively), so the next refresh only logs new events (0 = off).  Whether
+it clears at all is the settings palette's ``clear rc`` box: with it
+off, neither ``clear_reg_rc()`` nor ``clear_assert_tree()`` is called —
+for a SoC where other software also clears the ``rc`` registers and the
+TUI must not clash with it (the log title shows ``keep RC``).  The ``R``
+(read all) key
 does a one-shot read: it calls ``Module.read_all()`` on *every*
 module (registers + external mem caches, from the device), then
 re-checks the asserts (appending a block to the log if any are
@@ -99,6 +113,8 @@ under the tree cursor (the read refreshes the skmap cache, and the
 shown value is refreshed from it).  The ``+`` / ``-`` keys add /
 subtract the *step increment* (1 by default, set with the ``s`` key)
 to / from the value under the table cursor and write the result.
+(Their increment is the ``s`` key's value, which the ``/`` palette
+holds as a number box too.)
 The step is done on the *bits* of the register (like the hex display
 and a hex input) and the result *wraps* in the width of the value (all
 ones + 1 is 0, 0 - 1 is all ones), so on a bool / flag — a single bool,
@@ -172,8 +188,11 @@ a module is read); only resizing a column with the mouse lets the rows
 shrink again.  An external mem that is an ``ExternalMemVec`` (vec-typed
 external mem)
 opens a vec view: a header row (the border title shows the mem's
-addr, type, acc, name and description) plus one row per vector index
-(the value cells are read with ``ExternalMemVec.read_idx_rich_str_cached``);
+addr, type, acc, name and description) plus one row per vector index;
+the value cells are formatted by the app like the cells of a register
+lane (see ``_mem_lane_value`` and ``_bits_str``: a ``sint`` is masked to
+its width and sign extended from it, in decimal and in hex — skmap's
+``ExternalMemVec`` reads mask to the value width, like ``RegVec`` does).
 ``enter`` on a lane row edits that lane (written with
 ``ExternalMemVec.write_idx_uint`` / ``write_idx_sint``), on the
 header row it opens one input per lane; ``rc`` lanes are cleared
@@ -248,6 +267,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.geometry import Region
+from textual.widget import Widget
 from textual.message import Message
 from textual.timer import Timer
 from textual.widgets import (
@@ -262,6 +282,7 @@ from textual.widgets import (
 )
 
 from skmap_ui import __version__
+from skmap_ui.settings import SettingsScreen
 
 # register map table column keys (mirror skmap RegMapTable columns)
 COL_ADDR, COL_T, COL_ACC, COL_NAME, COL_VALUE, COL_DESC = (
@@ -304,6 +325,18 @@ def _regio_desc(regio) -> str:
     if host is not None and port is not None:
         return f"tcp {host}:{port}"
     return type(regio).__name__
+
+
+def _mem_lane_value(mem: ExternalMemVec, idx: int) -> int:
+    """Value of one ``ExternalMemVec`` lane for the decimal display: the
+    value the lane's type says, a ``sint`` masked to the value width and
+    sign extended from it — the same value a register lane of that type
+    reads as (skmap masks in ``ExternalMemVec.read_idx_uint_cached``, an
+    element can be wider than its value; see ``_bits_str`` for the hex
+    form of it)."""
+    if mem.value_type.kind is ValueKind.sint:
+        return mem.read_idx_sint_cached(idx)
+    return mem.read_idx_uint_cached(idx)
 
 
 def _bits_str(value: int, width: int, kind: ValueKind) -> str:
@@ -887,13 +920,18 @@ class SkmapUiApp(App):
         ("-", "value_step_down", "v--"),
         ("s", "set_step_value", "Step"),
         ("u", "cycle_refresh", "Update"),
-        ("U", "cycle_refresh_no_rc", "Update keep RC"),
         ("C", "clear_triggered", "Clear RC"),
         ("x", "toggle_value_bits", "Hex"),
         ("e", "toggle_expand_vec", "Expand vec"),
         ("m", "locate_regmap", "Reg map"),
-        ("1", "show_skmap_tab", "skmap tab"),
-        ("2", "show_regio_tab", "regio tab"),
+        ("/", "settings", "Settings"),
+        # the pane keys show / hide a pane of the skmap tab; the tab keys
+        # are 9 / 0 so that 1 / 2 / 3 are free for them
+        ("1", "toggle_tree", "Tree"),
+        ("2", "toggle_reg_map", "Reg map"),
+        ("3", "toggle_log", "Log"),
+        ("9", "show_skmap_tab", "skmap tab"),
+        ("0", "show_regio_tab", "regio tab"),
         Binding("enter", "edit_selected_value", "Edit value", show=False),
         # NB: tab / shift+tab are NOT app bindings — the screen's default
         # tab binding (checked with priority) would beat them and move the
@@ -910,11 +948,11 @@ class SkmapUiApp(App):
     #: action_set_step_value / on_input_submitted)
     _VALUE_PLACEHOLDER = (
         "enter: edit (rw/wt) / clear (rc) | L: assert level | "
-        "l: log cursor | u: update | U: update (keep RC) | "
+        "l: log cursor | u: update (/ for its settings) | "
         "R: read all | r: read | "
         "+/-: step value | s: step increment | C: clear RC | tab: panels | "
         "a: check asserts | x: show hex | "
-        "e: expand vec | 2: regio view"
+        "e: expand vec | 0: regio view"
     )
 
     #: mouse hit-zone (cells) around a pane divider that starts a drag
@@ -940,12 +978,28 @@ class SkmapUiApp(App):
         # and break Textual internals (e.g. screen removal when the keys
         # screen is closed: parent.refresh(layout=True) -> TypeError).
         self.refresh_period = refresh
-        # 'u' (update) periodically reads all registers AND clears the
-        # triggered registers; 'U' (update, no RC) runs the same periodic
-        # update but leaves the clearing to someone else (see
-        # _refresh_worker, so skmap_ui does not clash with other software
-        # that owns the rc clears)
+        # whether the periodic update clears what it read
+        # (``Module.clear_reg_rc()`` / ``Module.clear_assert_tree()``, see
+        # _refresh_worker).  The '/' settings palette holds it as its
+        # 'clear rc' box: with it off skmap_ui only watches the rc
+        # registers, so it does not clash with other software that owns
+        # the rc clears
         self._update_clears_rc = True
+        # the settings palette (the '/' key, see skmap_ui.settings) holds
+        # the update options: 'updating' (the update_enabled property, off
+        # by default — the app does not touch the device on its own), the
+        # 'rate' in seconds (a free float; the 'u' key cycles the
+        # refresh_intervals list and set it on the way), the 'reg map' /
+        # 'asserts' boxes (what the update reads: the registers the
+        # register map shows / every register of the tree that carries an
+        # assert) and the 'RC' box (the _update_clears_rc above)
+        self.update_rate: float = 1.0
+        self.update_reg_map: bool = True
+        self.update_asserts: bool = True
+        # the size a pane had before _fill_pane() gave it its whole
+        # container (a hidden neighbour freed the space), so showing that
+        # neighbour back restores it: widget id + size -> the old value
+        self._pane_sizes: dict[str, object] = {}
         # the 'l' log cursor (see AssertLog): the logged asserts per block,
         # the cursor index into them, and the focus to restore on leaving
         self._log_blocks: list[_LogBlock] = []
@@ -1060,7 +1114,7 @@ class SkmapUiApp(App):
             id="regio-view",
         )
         with TabbedContent(id="tabs"):
-            with TabPane("1 skmap", id="tab-registers"):
+            with TabPane("9 skmap", id="tab-registers"):
                 with Horizontal(id="workspace"):
                     yield ModuleTree(self.top_module.name(), id="modules")
                     yield RegMapTable(id="registers")
@@ -1073,7 +1127,7 @@ class SkmapUiApp(App):
                 # below the tabs): the regio tab then uses the full
                 # page and shows no assert log
                 yield AssertLog(id="log", markup=True, min_width=0)
-            with TabPane("2 regio", id="tab-regio"):
+            with TabPane("0 regio", id="tab-regio"):
                 # the embedded regio_ui view fills the whole page
                 # (the registers pane's workspace / inputs / log are
                 # all hidden while this tab is shown)
@@ -1284,12 +1338,17 @@ class SkmapUiApp(App):
         return Text(str(reg.read_idx_value_cached(idx)))
 
     def _mem_lane_value_text(self, mem: ExternalMemVec, idx: int) -> Text:
-        """Rich value cell of one ExternalMemVec lane (see
-        ``_reg_lane_value_text``)."""
-        kind = mem.value_type.kind
-        if self._value_bits and kind in (ValueKind.uint, ValueKind.sint):
-            return Text(_bits_str(mem.read_idx_uint_cached(idx), mem.value_type.width, kind))
-        return Text(mem.read_idx_rich_str_cached(idx))
+        """Rich value cell of one ExternalMemVec lane, formatted like a
+        register lane (see ``_reg_lane_value_text``): hex with the ``x``
+        display on and for a ``bits`` mem (a ``sint`` sign extended to the
+        hex digits, see ``_bits_str``), decimal otherwise (see
+        ``_mem_lane_value``)."""
+        vt = mem.value_type
+        if vt.kind is ValueKind.bits or (
+            vt.kind in (ValueKind.uint, ValueKind.sint) and self._value_bits
+        ):
+            return Text(_bits_str(mem.read_idx_uint_cached(idx), vt.width, vt.kind))
+        return Text(str(_mem_lane_value(mem, idx)))
 
     def _reg_desc_text(self, reg: Reg) -> Text:
         """Rich description cell: a register with a recipe value conversion
@@ -1779,7 +1838,7 @@ class SkmapUiApp(App):
             else "update: off"
         )
         if self.refresh_period and not self._update_clears_rc:
-            # 'U' update: the periodic update leaves the clears alone
+            # the 'clear rc' box is off: the update leaves the clears alone
             update += "  ·  keep RC"
         cursor = ""
         if self._log_nav:
@@ -1932,41 +1991,23 @@ class SkmapUiApp(App):
 
     def action_cycle_asserts_level(self) -> None:
         """'L' key: cycle the assert level of the log (it starts at `warn`, see
-        `SkmapUiApp.__init__`) and re-check the asserts."""
-        idx = asserts_levels.index(self.asserts_level)
-        self.asserts_level = asserts_levels[(idx + 1) % len(asserts_levels)]
-        self._update_log_title()
-        self.run_worker(
-            self._recheck_asserts(), name="recheck_asserts", exclusive=False
-        )
+        `SkmapUiApp.__init__`) and re-check the asserts.  The '/' settings
+        palette steps the same level with '+' / '-' (step_asserts_level)."""
+        self.step_asserts_level(+1)
 
     def action_cycle_refresh(self) -> None:
         """'u' (update) key: cycle the refresh period (off -> 1 -> 5 -> 30 s).
 
-        The periodic update also clears the triggered registers, so the log
-        only grows with *new* events (see action_cycle_refresh_no_rc for
-        the variant that keeps them).
+        Whether the update clears the triggered registers is not part of
+        the cycle — that is the settings palette's 'clear rc' box ('/'
+        key), so cycling the rate never silently re-enables a clear.
         """
-        self._set_update(clears_rc=True)
+        self._cycle_update_rate()
 
-    def action_cycle_refresh_no_rc(self) -> None:
-        """'U' (update, no RC) key: the same periodic update as the 'u' key,
-        but the update does **not** call ``Module.clear_reg_rc()`` /
-        ``Module.clear_assert_tree()``.
-
-        Use it when other software on the SoC reads (and clears) the
-        ``rc`` registers too: skmap_ui then only reads and re-checks / logs
-        the triggered asserts, so it cannot clear an ``rc`` register that
-        the other software has not served yet.  Note that skmap_ui keeps
-        logging the *same* triggered assert on every tick until it is
-        cleared (by whoever owns the clearing).
-        """
-        self._set_update(clears_rc=False)
-
-    def _set_update(self, clears_rc: bool) -> None:
-        """'u' / 'U' keys: cycle the update period and (re-)select whether
-        the periodic update clears the triggered registers."""
-        self._update_clears_rc = clears_rc
+    def _cycle_update_rate(self) -> None:
+        """'u' key: cycle the update period through ``refresh_intervals``.
+        The rate the cycle lands on is the rate the settings palette shows
+        (its 'rate' box takes any float instead of the cycled list)."""
         try:
             idx = refresh_intervals.index(self.refresh_period)
         except ValueError:
@@ -1974,8 +2015,81 @@ class SkmapUiApp(App):
             # cycled intervals: restart the cycle from off
             idx = 0
         self.refresh_period = refresh_intervals[(idx + 1) % len(refresh_intervals)]
+        if self.refresh_period is not None:
+            self.update_rate = self.refresh_period
         self._set_refresh_timer()
         self._update_log_title()
+
+    # ------------------------------------------------------------------
+    # settings palette: the '/' key (see skmap_ui.settings.SettingsScreen)
+    # ------------------------------------------------------------------
+
+    def action_settings(self) -> None:
+        """'/' key: open the settings palette (update scope / rate, assert
+        log level, '+' / '-' step increment).  It applies as it is edited
+        and closes on 'escape'."""
+        self.push_screen(SettingsScreen())
+
+    @property
+    def update_enabled(self) -> bool:
+        """Settings 'updating' box: a periodic update runs.  It is the
+        ``refresh_period`` the timer runs at (None = off), so the 'u'
+        key and the box are the same switch."""
+        return self.refresh_period is not None
+
+    def set_update_enabled(self, enabled: bool) -> None:
+        """'updating' box: run / stop the periodic update at the
+        ``update_rate`` (the palette takes any rate; the 'u' key cycles
+        the ``refresh_intervals`` list)."""
+        self.refresh_period = self.update_rate if enabled else None
+        self._set_refresh_timer()
+        self._update_log_title()
+
+    def set_update_rate(self, rate: float) -> None:
+        """'rate' box: the period of the periodic update in seconds, a
+        float (0.05 ticks fast on a simulation).  A running update is
+        re-timed at once."""
+        self.update_rate = rate
+        if self.refresh_period is not None:
+            self.refresh_period = rate
+            self._set_refresh_timer()
+        self._update_log_title()
+
+    def set_update_reg_map(self, enabled: bool) -> None:
+        """'reg map' box: the update reads the registers the register map
+        currently shows (see ``_refresh_worker``)."""
+        self.update_reg_map = enabled
+
+    def set_update_asserts(self, enabled: bool) -> None:
+        """'asserts' box: the update reads every register of the tree that
+        carries an assert (see ``_refresh_worker``)."""
+        self.update_asserts = enabled
+
+    def set_update_clears_rc(self, enabled: bool) -> None:
+        """'clear rc' box: the update clears the ``rc`` registers *it read*
+        (off: it only watches them, for a SoC where other software serves
+        those registers — see ``_refresh_worker``)."""
+        self._update_clears_rc = enabled
+        self._update_log_title()
+
+    def step_asserts_level(self, step: int) -> None:
+        """Move the assert log level by ``step`` levels and re-check the
+        asserts with it: the log shows the asserts of that severity and
+        above ('L' steps +1, the palette steps +1 / -1)."""
+        idx = (asserts_levels.index(self.asserts_level) + step) % len(
+            asserts_levels
+        )
+        self.asserts_level = asserts_levels[idx]
+        self._update_log_title()
+        self.run_worker(
+            self._recheck_asserts(), name="recheck_asserts", exclusive=False
+        )
+
+    def set_step_increment(self, step: int) -> None:
+        """Settings 'step increment' box: what '+' / '-' add to / take from
+        a value (the 's' key prompts for the same value)."""
+        self._step_value = step
+        self.notify(f"step: {step}", timeout=2)
 
     def action_read_all_modules(self) -> None:
         """'R' (read all) key: a one-shot read of every module.
@@ -2112,17 +2226,111 @@ class SkmapUiApp(App):
     # ------------------------------------------------------------------
 
     def action_show_skmap_tab(self) -> None:
-        """'1' key: show the skmap (register map) tab."""
+        """'9' key: show the skmap (register map) tab."""
         self._activate_tab("tab-registers")
 
     def action_show_regio_tab(self) -> None:
-        """'2' key: show the regio tab."""
+        """'0' key: show the regio tab."""
         self._activate_tab("tab-regio")
+
+    # ------------------------------------------------------------------
+    # panes of the skmap tab: '1' / '2' / '3' show / hide them
+    # ------------------------------------------------------------------
+
+    #: what a pane key hides: the widget of the pane and the widgets that
+    #: belong to it.  The value input line edits the rows of the register
+    #: map, so it goes with it.
+    _PANE_WIDGETS = {
+        "toggle_tree": ("tree_view",),
+        "toggle_reg_map": ("table", "value_inputs"),
+        "toggle_log": ("log_view",),
+    }
+
+    def action_toggle_tree(self) -> None:
+        """'1' key: show / hide the module tree pane."""
+        self._toggle_pane("toggle_tree")
+
+    def action_toggle_reg_map(self) -> None:
+        """'2' key: show / hide the register map pane (with the value
+        input line that edits its rows)."""
+        self._toggle_pane("toggle_reg_map")
+
+    def action_toggle_log(self) -> None:
+        """'3' key: show / hide the assert log pane."""
+        self._toggle_pane("toggle_log")
+
+    def _toggle_pane(self, action: str) -> None:
+        """Show / hide one pane of the skmap tab (the '1' / '2' / '3' keys).
+
+        Hiding the pane that has the focus moves the focus to a pane that
+        stays visible (the 'tab' cycle is built from the visible widgets,
+        see Screen.focus_next, so a hidden pane is skipped there too).
+        """
+        widgets = [getattr(self, attr) for attr in self._PANE_WIDGETS[action]]
+        shown = not widgets[0].display
+        for widget in widgets:
+            widget.display = shown
+        self._reflow_panes()
+        if shown or not any(widget is self.focused for widget in widgets):
+            return
+        for attr in ("table", "tree_view", "log_view"):
+            other = getattr(self, attr)
+            if other.display:
+                other.focus()
+                return
+        self.set_focus(None)  # no pane left to hold the focus
+
+    def _show_pane(self, action: str) -> None:
+        """Make a pane visible again (used where a hidden pane would
+        otherwise swallow what the key does: the log of 'l', the register
+        map of enter on a logged assert)."""
+        for attr in self._PANE_WIDGETS[action]:
+            getattr(self, attr).display = True
+        self._reflow_panes()
+
+    def _reflow_panes(self) -> None:
+        """Give the space a hidden pane frees to the panes that stay.
+
+        A pane takes its size from the stylesheet (the tree a %, the
+        workspace and the log a fraction of the page) or from the divider
+        the mouse dragged — and such a size is kept when a neighbour
+        disappears, which would leave the freed space empty.  So a pane
+        that is the only one left in its container is made to fill it, and
+        gets its old size back when the neighbour returns.  A container
+        with nothing left to show (the workspace with the tree *and* the
+        register map hidden) steps back as a whole — but only while there
+        is a pane left to take its space: with the log hidden too it stays,
+        because an empty page would show nothing at all.
+        """
+        tree, table, log, workspace = (
+            self.tree_view,
+            self.table,
+            self.log_view,
+            self.workspace,
+        )
+        workspace.display = (
+            tree.display or table.display or not log.display
+        )
+        # horizontal split: the tree next to a hidden register map
+        self._fill_pane(tree, "width", not table.display)
+        # vertical split: the workspace above a hidden log
+        self._fill_pane(workspace, "height", not log.display)
+
+    def _fill_pane(self, widget: Widget, size: str, fill: bool) -> None:
+        """Give a pane its whole container (``fill``), or back the size it
+        had before (its stylesheet size, or the one its divider drag left)."""
+        key = f"{widget.id}:{size}"
+        if fill:
+            if key not in self._pane_sizes:
+                self._pane_sizes[key] = getattr(widget.styles, size)
+            setattr(widget.styles, size, "1fr")
+        elif key in self._pane_sizes:
+            setattr(widget.styles, size, self._pane_sizes.pop(key))
 
     #: skmap-specific actions, disabled while the regio tab is shown
     #: (see check_action): the regio tab footer keeps only 'c' (clear,
-    #: that tab's own log) and 'p' (capture); the tab-switch keys '1'
-    #: / '2' keep working but stay out of the footer too
+    #: that tab's own log) and 'p' (capture); the tab-switch keys '9'
+    #: / '0' keep working but stay out of the footer too
     _SKMAP_ACTIONS = frozenset(
         {
             "check_asserts",
@@ -2134,11 +2342,14 @@ class SkmapUiApp(App):
             "value_step_down",
             "set_step_value",
             "cycle_refresh",
-            "cycle_refresh_no_rc",
             "clear_triggered",
             "toggle_value_bits",
             "toggle_expand_vec",
             "edit_selected_value",
+            "settings",
+            "toggle_tree",
+            "toggle_reg_map",
+            "toggle_log",
         }
     )
 
@@ -2163,8 +2374,9 @@ class SkmapUiApp(App):
 
     #: keys that switch tabs; their footer entries are hidden while
     #: the regio tab is shown but the keys keep working (a 'show'
-    #: swap, see _apply_tab_footer)
-    _TAB_KEYS = {"1": "show_skmap_tab", "2": "show_regio_tab"}
+    #: swap, see _apply_tab_footer).  9 / 0 (not 1 / 2): the 1 / 2 /
+    #: 3 keys show and hide the panes of the skmap tab.
+    _TAB_KEYS = {"9": "show_skmap_tab", "0": "show_regio_tab"}
 
     def _apply_tab_footer(self) -> None:
         """Curate the footer for the shown tab.
@@ -2204,14 +2416,17 @@ class SkmapUiApp(App):
         self._apply_tab_footer()
 
     def _focus_tab(self, pane_id: str) -> None:
-        """Focus the main widget of a tab's pane."""
+        """Focus the main widget of a tab's pane — the first pane of it
+        that is shown (the '1' / '2' / '3' keys may have hidden one)."""
         if pane_id == "tab-regio":
             self._install_regio_addr_hook()
             self._regio_view.ops.focus()
-        elif self.table.row_count:
-            self.table.focus()
-        else:
-            self.tree_view.focus()
+            return
+        for attr in ("table", "tree_view", "log_view"):
+            widget = getattr(self, attr)
+            if widget.display and (attr != "table" or self.table.row_count):
+                widget.focus()
+                return
 
     def on_tabbed_content_tab_activated(
         self, event: TabbedContent.TabActivated
@@ -2253,34 +2468,55 @@ class SkmapUiApp(App):
         self.run_worker(self._refresh_worker(), name="refresh", exclusive=False)
 
     async def _refresh_worker(self) -> None:
-        """Periodic tick: read all registers from the device, re-check
-        the asserts (appending a time-stamped block to the log if any
-        are triggered, so the log grows), update the register map, and
-        clear the ``rc`` registers so the next tick only logs new events
-        — unless the 'U' update option keeps them (see
-        ``_update_clears_rc``)."""
+        """Periodic tick, with the scope the settings palette (the '/' key)
+        selected: read the registers the register map shows ('reg map' box)
+        and / or every register of the tree that carries an assert
+        ('asserts box'), re-check the asserts (appending a time-stamped
+        block to the log if any are triggered, so the log grows), update
+        the register map, and clear the ``rc`` registers *this tick read*
+        (the 'clear rc' box, see ``_update_clears_rc`).
+
+        Reading only what is shown and what can assert is the point: an
+        update on a big SoC should not read registers that are neither
+        looked at nor asserted on."""
         self._refresh_idle.clear()
         try:
-            try:
-                await self.top_module.read_all_tree(
-                    read_external_mem_cache=False
+            # the 'reg map' scope: the module whose rows are shown, or the
+            # external mem the register map shows (its mem view)
+            module = self._row_module if self.update_reg_map else None
+            mem = self._row_mem if self.update_reg_map else None
+            if module is not None and module._use_cache:
+                logging.warning(
+                    "%s is a cache-file module (no device read)", module.name()
                 )
+                module = None
+            try:
+                if mem is not None:
+                    await self._regio(mem.read(0, mem.size))
+                if module is not None:
+                    await self._regio(
+                        module.read_all(read_external_mem_cache=False)
+                    )
+                if self.update_asserts:
+                    await self._read_assert_regs()
             except Exception as err:  # noqa: BLE001
-                logging.warning("read_all_tree failed: %s", err, exc_info=True)
+                logging.warning("update read failed: %s", err, exc_info=True)
                 return
             await self._recheck_asserts()
             self._refresh_shown_values()
             if self._update_clears_rc:
-                # the 'u' update clears the triggered registers; the 'U'
-                # update (no RC) does not, so other software reading and
-                # clearing them never looses an event to this TUI
+                # the update clears the triggered registers the settings
+                # select; with the 'clear rc' box off it does not, so other
+                # software reading and clearing them never looses an event
+                # to this TUI.  Only
+                # what this tick read is cleared: an rc register that was
+                # not read was not served, clearing it would drop an event
+                # the next read never sees
                 try:
-                    # clear the rc registers shown in the register map (the
-                    # selected module only), and the triggered asserts of
-                    # the whole tree (the log checks recursively)
-                    if self._row_module is not None:
-                        await self._row_module.clear_reg_rc()
-                    await self.top_module.clear_assert_tree()
+                    if module is not None:
+                        await module.clear_reg_rc()
+                    if self.update_asserts:
+                        await self.top_module.clear_assert_tree()
                 except Exception as err:  # noqa: BLE001
                     logging.warning(
                         "clear triggered failed: %s", err, exc_info=True
@@ -2288,6 +2524,23 @@ class SkmapUiApp(App):
         finally:
             # register writes held by _wait_refresh_idle() may now go out
             self._refresh_idle.set()
+
+    async def _read_assert_regs(self) -> None:
+        """Read every register of the tree that carries an assert (the
+        'asserts' scope of the periodic update).
+
+        Only the asserting registers are read: the registers that can
+        never assert are of no interest to the assert log.  A RegFlags is
+        read as a whole (its flags are bits of it).  The modules backed by
+        a regio cache file have no device to read from."""
+        stack = [self.top_module]
+        while stack:
+            module = stack.pop()
+            if not module._use_cache:
+                for reg in module.arr_reg_var:
+                    if reg.has_ass():
+                        await self._regio(self._async_read_coro(reg))
+            stack.extend(k for k in module.kids_cached() if k is not None)
 
     def action_clear_triggered(self) -> None:
         """'C' (clear RC) key: clear the ``rc`` registers.
@@ -2911,6 +3164,10 @@ class SkmapUiApp(App):
         if self._log_nav:
             self.log_cursor_exit()
             return
+        if not self.log_view.display:
+            # the '3' key hid the log pane: 'l' shows it again (there is
+            # nothing to move the cursor into otherwise)
+            self._show_pane("toggle_log")
         entries = self._log_entries()
         if not entries:
             self.notify("assert log is empty", severity="warning")
@@ -3032,6 +3289,10 @@ class SkmapUiApp(App):
 
         Returns False when the asset has no row to show.
         """
+        if not self.table.display:
+            # the '2' key hid the register map: showing a row in it means
+            # showing the pane too
+            self._show_pane("toggle_reg_map")
         if isinstance(obj, ExternalMem):
             node = self._node_for(obj)
             if self._row_mem is not obj:
@@ -3345,8 +3606,13 @@ class SkmapUiApp(App):
                 else reg.read_converted_cached()
             )
         value = (
-            reg.read_idx_value_cached(idx) if idx is not None
-            else reg.read_value_cached()
+            _mem_lane_value(reg, idx)
+            if idx is not None and isinstance(reg, ExternalMemVec)
+            else (
+                reg.read_idx_value_cached(idx)
+                if idx is not None
+                else reg.read_value_cached()
+            )
         )
         if isinstance(value, str):
             return value
@@ -4114,18 +4380,20 @@ def main() -> None:
         default="warn",
         choices=[ass.name for ass in asserts_levels],
         help="Assert level (default: warn); asserts at or above this "
-             "level are logged. Cycle at runtime with the 'L' key.",
+             "level are logged. Cycle at runtime with the 'L' key, or "
+             "step it in the settings palette ('/').",
     )
     parser.add_argument(
         "--refresh",
         type=float,
         default=0.0,
-        help="Periodically read all registers (read_all_tree) and "
+        help="Periodically read the registers the settings select (the "
+             "shown module, the registers that carry an assert) and "
              "re-check the asserts every N seconds (0 = off, default: 0). "
-             "Cycle at runtime with the 'u' (update) key, which also "
-             "clears the triggered registers, or the 'U' key which runs "
-             "the same update without clearing them; the 'R' "
-             "(read all) key does a one-shot read of all modules."
+             "Cycle at runtime with the 'u' (update) key; the '/' key "
+             "opens the settings palette (rate, what the update reads, and "
+             "its 'clear rc' box); the 'R' (read all) key does a one-shot "
+             "read of all modules."
     )
 
     regio.cli_utils.add_parser_args(parser)

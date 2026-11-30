@@ -23,6 +23,7 @@ from skmap_ui.app import (
     RegMapTable,
     _hex,
 )
+from skmap_ui.settings import SettingsScreen
 from skmap_ui.demo import (
     MemRegio,
     _DemoModule,
@@ -38,7 +39,15 @@ from skmap_ui.demo import (
 )
 from rich.text import Text
 from textual.css.scalar import Unit
-from textual.widgets import DataTable, RichLog, Tabs, Tree
+from textual.widgets import (
+    Checkbox,
+    DataTable,
+    Input,
+    RichLog,
+    Static,
+    Tabs,
+    Tree,
+)
 from textual.widgets._data_table import Coordinate
 
 
@@ -3672,8 +3681,8 @@ def test_regio_tab_embedded_capture_and_read():
             assert view.capture is False
             assert view.ops.row_count == 0
 
-            # '2' switches to the regio tab (focus: the operations log)
-            await pilot.press("2")
+            # '0' switches to the regio tab (focus: the operations log)
+            await pilot.press("0")
             await pilot.pause()
             assert app.tabs.active == "tab-regio"
             assert app.app.focused is view.ops
@@ -3684,8 +3693,8 @@ def test_regio_tab_embedded_capture_and_read():
             await pilot.pause()
             assert view.capture is True
 
-            # '1' switches back to the register map (focus: the table)
-            await pilot.press("1")
+            # '9' switches back to the register map (focus: the table)
+            await pilot.press("9")
             await pilot.pause()
             assert app.tabs.active == "tab-registers"
             assert app.app.focused is app.table
@@ -3709,7 +3718,7 @@ def test_regio_tab_embedded_capture_and_read():
             assert _view_cell(view, 0, 2) == "rd"
 
             # 'p' (via the regio tab) stops the capture again
-            await pilot.press("2")
+            await pilot.press("0")
             await pilot.pause()
             await pilot.press("p")
             await pilot.pause()
@@ -3725,7 +3734,7 @@ def test_regio_tab_form_write_reaches_device():
             await _wait_asserts(app, pilot)
             view = app._regio_view
 
-            await pilot.press("2")
+            await pilot.press("0")
             await pilot.pause()
             # start capturing so the write shows up in the log
             await pilot.press("p")
@@ -3773,9 +3782,9 @@ def test_regio_tab_footer_and_clear():
             # widget ids are prefixed by TabbedContent)
             tabs = app.query_one(Tabs)
             tab = tabs.get_tab("--content-tab-tab-registers")
-            assert tab is not None and str(tab.render()).strip() == "1 skmap"
+            assert tab is not None and str(tab.render()).strip() == "9 skmap"
             tab = tabs.get_tab("--content-tab-tab-regio")
-            assert tab is not None and str(tab.render()).strip() == "2 regio"
+            assert tab is not None and str(tab.render()).strip() == "0 regio"
 
             def shown() -> set[str]:
                 # footer keys (bindings with show=True in the chain)
@@ -3789,8 +3798,8 @@ def test_regio_tab_footer_and_clear():
             assert {"R", "r", "a", "x", "1", "2"} <= shown()
 
             view = app._regio_view
-            # '2' switches to the regio tab; start capturing
-            await pilot.press("2")
+            # '0' switches to the regio tab; start capturing
+            await pilot.press("0")
             await pilot.pause()
             assert app.app.focused is view.ops
             await pilot.press("p")
@@ -3805,7 +3814,7 @@ def test_regio_tab_footer_and_clear():
 
             # 'c' clears the log of the *shown* tab: the regio log goes
             # empty while the assert log (skmap tab) is untouched
-            await pilot.press("1")
+            await pilot.press("9")
             await pilot.pause()
             key = next(
                 k
@@ -3819,7 +3828,7 @@ def test_regio_tab_footer_and_clear():
                     break
                 await pilot.pause()
             assert view.ops.row_count == 1
-            await pilot.press("2")
+            await pilot.press("0")
             await pilot.pause()
             n_assert_lines = len(app._log_lines)
             assert n_assert_lines > 0
@@ -3836,7 +3845,7 @@ def test_regio_tab_footer_and_clear():
 
             # '1' switches back (hidden but working) and the keymap is
             # restored
-            await pilot.press("1")
+            await pilot.press("9")
             await pilot.pause()
             assert app.tabs.active == "tab-registers"
             assert {"R", "r", "a", "x", "1", "2"} <= shown()
@@ -4121,7 +4130,8 @@ def test_write_does_not_read_back():
 
 
 # ---------------------------------------------------------------------------
-# initial tree cursor, 'l' log cursor, 'U' update without RC, 'm' reg map
+# initial tree cursor, 'l' log cursor, the update without the rc clear,
+# 'm' reg map
 # ---------------------------------------------------------------------------
 
 
@@ -4442,9 +4452,9 @@ def test_a_click_on_another_panel_leaves_the_log_cursor():
     _run(run())
 
 
-def test_update_U_does_not_clear_rc():
-    """'U' (update, no RC) cycles the same periods as 'u' and keeps
-    reading and logging, but clears nothing: an rc register somebody
+def test_update_that_keeps_rc_clears_nothing():
+    """The 'clear rc' setting (the '/' palette) leaves the clears alone
+    while the update keeps reading and logging: an rc register somebody
     else has not served stays triggered (and keeps being logged)."""
 
     async def run():
@@ -4456,7 +4466,8 @@ def test_update_U_does_not_clear_rc():
             v_event = pmu.arr_reg_var[0]
             assert v_event.read_uint_cached() == 1  # triggered on start
 
-            await pilot.press("U")
+            app.set_update_clears_rc(False)
+            await pilot.press("u")  # the update on, at the cycled rate
             await pilot.pause()
             assert app._update_clears_rc is False
             assert app.refresh_period  # the update is on
@@ -4471,11 +4482,11 @@ def test_update_U_does_not_clear_rc():
                     break
                 await pilot.pause()
             assert _n_blocks(app._log_lines) >= n0 + 2
-            assert v_event.read_uint_cached() == 1, "'U' must not clear rc"
+            assert v_event.read_uint_cached() == 1, "keep rc must not clear"
             assert "V_EVENT" in "\n".join(_last_block(app._log_lines))
 
-            # 'u' clears the triggered registers again
-            await pilot.press("u")
+            # clearing switched back on: the update clears again
+            app.set_update_clears_rc(True)
             await pilot.pause()
             assert app._update_clears_rc is True
             assert "keep RC" not in app.log_view.border_title
@@ -4507,11 +4518,11 @@ def test_m_key_locates_the_register_of_a_regio_address():
                 return app._row_objs[app._row_keys[app.table.cursor_row]]
 
             # capture + a register read -> one logged operation
-            await pilot.press("2")
+            await pilot.press("0")
             await pilot.pause()
             await pilot.press("p")
             await pilot.pause()
-            await pilot.press("1")
+            await pilot.press("9")
             await pilot.pause()
             key, vreset = next(
                 (k, o)
@@ -4535,7 +4546,7 @@ def test_m_key_locates_the_register_of_a_regio_address():
             }
 
             # regio tab, operations log focused: that row's address
-            await pilot.press("2")
+            await pilot.press("0")
             await pilot.pause()
             assert app.app.focused is view.ops
             assert view.current_op_address() == vreset.addr
@@ -4548,7 +4559,7 @@ def test_m_key_locates_the_register_of_a_regio_address():
 
             # regio tab, address field focused: the typed address — an
             # address inside the register, not on its first byte
-            await pilot.press("2")
+            await pilot.press("0")
             await pilot.pause()
             view.addr_input.value = hex(vreset.addr + 1)
             view.addr_input.focus()
@@ -4561,7 +4572,7 @@ def test_m_key_locates_the_register_of_a_regio_address():
             assert view.addr_input.value == hex(vreset.addr + 1)
 
             # an address inside an external mem opens that mem's view
-            await pilot.press("2")
+            await pilot.press("0")
             await pilot.pause()
             view.addr_input.value = hex(mem.base_addr + 3)
             view.addr_input.focus()
@@ -4574,7 +4585,7 @@ def test_m_key_locates_the_register_of_a_regio_address():
             assert app._row_mem is mem
 
             # an address with nothing behind it: stays on the regio tab
-            await pilot.press("2")
+            await pilot.press("0")
             await pilot.pause()
             view.addr_input.value = "0x7fff00"
             view.addr_input.focus()
@@ -4582,5 +4593,608 @@ def test_m_key_locates_the_register_of_a_regio_address():
             await pilot.press("m")
             await pilot.pause()
             assert app.tabs.active == "tab-regio"
+
+    _run(run())
+
+
+# ---------------------------------------------------------------------------
+# panes (1 / 2 / 3), tabs (9 / 0), settings palette (/), update scope,
+# ExternalMem sign extension
+# ---------------------------------------------------------------------------
+
+
+_mem_counter = itertools.count(200)
+
+
+def make_sintmem_top():
+    """A module with a 12-bit signed vector register and a 12-bit signed
+    external mem of the same value type (both stored one element per 2
+    bytes), lanes ``-8, 7, -1``.
+
+    The mem is what the app has to *sign extend*: skmap's
+    ``ExternalMemVec.read_idx_sint_cached`` casts the stored bits without
+    masking them to the value width first, so a value narrower than its
+    element (12 bits in a 16-bit element) reads as a big positive number
+    (61432 instead of -8) — the register next to it masks first and reads
+    -8, which is the value the mem has to show too.
+    """
+    n = next(_mem_counter)
+    shemid = f"SMEMTOP{n}"[:8]
+    vtype = ValueType(ValueKind.sint, 12, 3)
+
+    class _SintMemTop(_DemoModule):
+        mid = shemid
+
+        @classmethod
+        def name(cls):
+            return "SMEMTOP"
+
+        @classmethod
+        def checksum(cls):
+            return n
+
+        def _init_reg_map_k(self):
+            pass
+
+        def _init_reg_map_var(self):
+            self._add_reg_var(
+                RegVec(self, "SVEC", value_type=vtype, acc=Acc.rw, desc="signed vec")
+            )
+
+        def _init_external_mem(self):
+            assert self.len_external_mem == 1
+            self.external_mem_at(0).details("SMEM", vtype, Acc.rw, "signed mem")
+
+    register_Module(_SintMemTop)
+    addr = 0x77000000 + n * 0x1000
+    mem_addr = addr + 0x1000
+    # -8, 7, -1 as 12-bit signed values in 16-bit little endian elements
+    lanes = bytes([0xF8, 0xFF, 0x07, 0x00, 0xFF, 0xFF])
+    data = (
+        _head_bytes(shemid, 1, n, len_kids=0, len_sub=3, len_k=0, len_var=2)
+        + _mem_sub(mem_addr, 6, Acc.rw)
+        + lanes
+        + b"\x00" * 2  # the value area is 2 words (a 12-bit x3 vector)
+    )
+    regio = MemRegio()
+    regio.write_mem(addr, data)
+    regio.write_mem(mem_addr, lanes)
+    return _SintMemTop(regio, addr, Head(data), bytearray(data))
+
+
+def _find_reg(top, module_ends: str, name: str):
+    """Register of the tree by the end of its module name and its own."""
+    stack = [top]
+    while stack:
+        module = stack.pop()
+        for reg in module.arr_reg_var:
+            if module.name().endswith(module_ends) and reg.name == name:
+                return reg
+        stack.extend(k for k in module.kids_cached() if k is not None)
+    raise AssertionError(f"{name} of {module_ends} not found")
+
+
+def _read_spy(top) -> list:
+    """Record every device read of ``top``'s regio as (addr, size).
+
+    ``dev_read`` is the one place a read of the fake device goes through
+    (regio ``read`` splits it into chunks and calls it), the cached reads
+    skmap answers from its own cache never reach it.
+    """
+    regio = top._regio
+    reads: list[tuple[int, int]] = []
+    dev_read = regio.dev_read
+
+    async def counting(addr: int, size: int) -> bytes:
+        reads.append((addr, size))
+        return await dev_read(addr, size)
+
+    regio.dev_read = counting
+    return reads
+
+
+def _touches(reads, addr: int, size: int) -> bool:
+    """True when one of the recorded reads covers [addr, addr+size)."""
+    return any(a <= addr and addr + size <= a + n for a, n in reads)
+
+
+def test_pane_keys_show_and_hide_the_skmap_panes():
+    """'1' / '2' / '3' show / hide the module tree / register map / assert
+    log pane (the value input line, which edits the rows of the register
+    map, goes with it).  The tab keys moved to 9 / 0 to free them."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            assert app.tree_view.display and app.table.display
+            assert app.log_view.display
+
+            await pilot.press("1")
+            await pilot.pause()
+            assert app.tree_view.display is False
+            assert app.table.display and app.log_view.display
+            await pilot.press("1")
+            await pilot.pause()
+            assert app.tree_view.display is True
+
+            await pilot.press("2")
+            await pilot.pause()
+            assert app.table.display is False
+            assert app.value_inputs.display is False, "the value line goes with its map"
+            await pilot.press("2")
+            await pilot.pause()
+            assert app.table.display and app.value_inputs.display
+
+            await pilot.press("3")
+            await pilot.pause()
+            assert app.log_view.display is False
+            await pilot.press("3")
+            await pilot.pause()
+            assert app.log_view.display is True
+
+            # 1 / 2 are panes now, the tabs are 9 / 0
+            assert app.tabs.active == "tab-registers"
+            await pilot.press("0")
+            await pilot.pause()
+            assert app.tabs.active == "tab-regio"
+            await pilot.press("9")
+            await pilot.pause()
+            assert app.tabs.active == "tab-registers"
+
+    _run(run())
+
+
+def test_hiding_the_focused_pane_moves_the_focus():
+    """The focus goes to a pane that stays shown (the 'tab' cycle is built
+    from the visible widgets, so a hidden pane is skipped there too)."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            app.table.focus()
+            await pilot.pause()
+            await pilot.press("2")  # hides the pane that has the focus
+            await pilot.pause()
+            assert app.app.focused is app.tree_view
+            await pilot.press("1")
+            await pilot.pause()
+            assert app.app.focused is app.log_view
+
+    _run(run())
+
+
+def test_hiding_a_pane_gives_its_space_to_the_panes_that_stay():
+    """A hidden pane does not keep its share of the page: the tree fills
+    the workspace without the register map, the workspace the page
+    without the log, and a workspace with nothing left in it steps back
+    for the log — the sizes come back with the panes."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            tree_w = app.tree_view.region.width
+            ws_h = app.workspace.region.height
+            assert 0 < tree_w < app.workspace.region.width
+
+            await pilot.press("2")  # register map (and input line) away
+            await pilot.pause(0.2)
+            assert app.tree_view.region.width == app.workspace.region.width
+
+            await pilot.press("2")
+            await pilot.pause(0.2)
+            assert app.tree_view.region.width == tree_w, "its width is back"
+
+            await pilot.press("3")  # log away: the workspace takes its rows
+            await pilot.pause(0.2)
+            assert app.workspace.region.height > ws_h
+
+            await pilot.press("1")  # tree away too: the workspace steps back
+            await pilot.pause(0.2)
+            assert app.workspace.display, "the register map is still shown"
+            await pilot.press("1")
+            await pilot.press("3")
+            await pilot.pause(0.2)
+            assert app.workspace.display
+            assert app.tree_view.region.width == tree_w
+            assert app.workspace.region.height == ws_h
+
+            # the log takes the whole page once the workspace has nothing
+            # left to show …
+            await pilot.press("1")  # tree away
+            await pilot.press("2")  # register map away
+            await pilot.pause(0.2)
+            assert not app.workspace.display and app.log_view.display
+            await pilot.press("1")
+            await pilot.press("2")
+            await pilot.pause(0.2)
+
+            # … but with the log hidden there is nothing to give the space
+            # to, so an empty workspace stays (an empty page is a dead end)
+            await pilot.press("3")  # log away
+            await pilot.press("1")  # tree away
+            await pilot.press("2")  # register map away
+            await pilot.pause(0.2)
+            assert app.workspace.display
+
+            await pilot.press("1")
+            await pilot.press("2")
+            await pilot.press("3")
+            await pilot.pause(0.2)
+            assert app.workspace.display
+            assert app.tree_view.region.width == tree_w
+            assert app.workspace.region.height == ws_h
+
+    _run(run())
+
+
+def test_hidden_panes_are_revealed_by_what_needs_them():
+    """A hidden pane does not swallow what a key does: 'l' shows the log
+    again before moving the cursor into it, and enter on a logged assert
+    shows the register map it has to mark the asset in."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+
+            await pilot.press("3")
+            await pilot.pause()
+            assert app.log_view.display is False
+            await pilot.press("l")
+            await pilot.pause()
+            assert app.log_view.display is True
+            assert app._log_nav is True
+
+            await pilot.press("2")
+            await pilot.pause()
+            assert app.table.display is False
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.table.display is True
+            assert app._row_module is not None, "the asset's module is shown"
+            assert 0 <= app.table.cursor_row < app.table.row_count
+
+    _run(run())
+
+
+def test_regio_tab_leaves_the_panes_and_settings_alone():
+    """'1' / '2' / '3' and '/' are skmap actions: on the regio tab they are
+    disabled (the pane of the other tab and its log stay as they are), the
+    9 / 0 tab keys keep working."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await pilot.press("0")
+            await pilot.pause()
+            for key in ("1", "2", "3", "/"):
+                await pilot.press(key)
+                await pilot.pause()
+            assert app.tree_view.display and app.table.display
+            assert app.log_view.display
+            assert not isinstance(app.screen, SettingsScreen)
+
+            await pilot.press("9")
+            await pilot.pause()
+            assert app.tabs.active == "tab-registers"
+            await pilot.press("/")
+            await pilot.pause()
+            assert isinstance(app.screen, SettingsScreen)
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not isinstance(app.screen, SettingsScreen)
+
+    _run(run())
+
+
+def test_settings_palette_shows_the_values_and_closes():
+    """'/' opens the settings palette with what the app holds; it is a
+    modal screen (the keys of the register map do not fire while it is
+    open) and 'escape' closes it."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await pilot.press("/")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, SettingsScreen)
+            assert screen.query_one("#set-update", Checkbox).value is False
+            assert screen.query_one("#set-reg-map", Checkbox).value is True
+            assert screen.query_one("#set-asserts", Checkbox).value is True
+            assert screen.query_one("#set-rc", Checkbox).value is True
+            assert screen.query_one("#set-rate", Input).value == "1"
+            assert screen.query_one("#set-step", Input).value == "1"
+            assert "warn" in str(screen.query_one("#settings-level", Static).render())
+
+            # an app key does nothing while the palette is open
+            n = _n_blocks(app._log_lines)
+            await pilot.press("c")  # 'c' clears the log
+            await pilot.pause()
+            assert _n_blocks(app._log_lines) == n
+
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not isinstance(app.screen, SettingsScreen)
+
+    _run(run())
+
+
+def test_settings_update_boxes_apply_as_they_are_toggled():
+    """The boxes apply as they are toggled (the palette can stay open):
+    'updating' starts / stops the update at the rate box, 'reg map' /
+    'asserts' / 'RC' go straight to the app."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await pilot.press("/")
+            await pilot.pause()
+            screen = app.screen
+            assert app.update_enabled is False and app.refresh_period is None
+
+            screen.query_one("#set-update", Checkbox).toggle()
+            await pilot.pause()
+            assert app.update_enabled is True
+            assert app.refresh_period == 1.0
+
+            for widget_id, attr in (
+                ("set-reg-map", "update_reg_map"),
+                ("set-asserts", "update_asserts"),
+                ("set-rc", "_update_clears_rc"),
+            ):
+                screen.query_one(f"#{widget_id}", Checkbox).toggle()
+                await pilot.pause()
+                assert getattr(app, attr) is False
+
+            # 'u' and the 'updating' box are the same switch: 'u' cycles
+            # the period, the box reflects it
+            await pilot.press("escape")
+            await pilot.pause()
+            await pilot.press("u")
+            await pilot.pause()
+            assert app.update_enabled is True
+            assert app.update_rate == app.refresh_period
+
+    _run(run())
+
+
+def test_settings_rate_box_is_a_float_the_step_box_an_integer():
+    """The rate takes any float in seconds (and re-times a running
+    update), the step increment an integer >= 1; a value that fits
+    neither is refused and the last one stays."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            await pilot.press("/")
+            await pilot.pause()
+            screen = app.screen
+            rate = screen.query_one("#set-rate", Input)
+            rate.focus()
+            rate.value = "0.05"
+            await pilot.pause()
+            assert app.update_rate == 0.05
+            assert app.refresh_period is None, "no update running yet"
+
+            screen.query_one("#set-update", Checkbox).toggle()
+            await pilot.pause()
+            assert app.refresh_period == 0.05, "the update starts at the box rate"
+            rate.value = "0.25"
+            await pilot.pause()
+            assert app.refresh_period == 0.25, "a running update is re-timed"
+
+            for bad in ("", "0", "-1", "abc"):
+                rate.value = bad
+                await pilot.pause()
+                assert app.update_rate == 0.25, f"{bad!r} must be refused"
+
+            step = screen.query_one("#set-step", Input)
+            step.focus()
+            step.value = "16"
+            await pilot.pause()
+            assert app._step_value == 16
+            for bad in ("", "0", "-2", "1.5"):
+                step.value = bad
+                await pilot.pause()
+                assert app._step_value == 16, f"{bad!r} must be refused"
+
+    _run(run())
+
+
+def test_settings_steps_the_assert_level_with_plus_minus():
+    """'+' / '-' in the palette step the assert log level (the log shows
+    the asserts of that severity and above), the same level the 'L' key
+    cycles; the value survives closing the palette."""
+
+    async def run():
+        app = SkmapUiApp(make_demo())
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            assert app.asserts_level == Ass.warn
+            await pilot.press("/")
+            await pilot.pause()
+            level = app.screen.query_one("#settings-level", Static)
+            await pilot.press("minus")
+            await pilot.pause()
+            assert app.asserts_level == Ass.info
+            assert "info" in str(level.render())
+            await pilot.press("plus")
+            await pilot.press("plus")
+            await pilot.pause()
+            assert app.asserts_level == Ass.error
+            assert "error" in str(level.render())
+            await pilot.press("escape")
+            await pilot.pause()
+            assert app.asserts_level == Ass.error
+            assert await _press_L(app, pilot) == Ass.fatal
+
+    _run(run())
+
+
+def test_update_reads_only_the_scopes_the_settings_select():
+    """'reg map' makes the update read the module the register map shows,
+    'asserts' every register of the tree that carries an assert — with
+    neither box nothing is read at all (the point: an update on a big SoC
+    does not read registers that are neither shown nor asserting)."""
+
+    async def run():
+        top = make_demo()
+        reads = _read_spy(top)
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            v_reset = _find_reg(top, "DEMO_TOP", "V_RESET")  # shown, no assert
+            flags = _find_reg(top, "DEMO_TOP", "FLAGS")  # shown, asserts (f0)
+            status = _find_reg(top, "DEMO_SYSCTRL", "STATUS")  # other module
+
+            async def one_tick():
+                """One update tick, the device reads it made (run directly:
+                a timer would fire again while the test waits)."""
+                reads.clear()
+                await app.run_worker(
+                    app._refresh_worker(), exit_on_error=False
+                ).wait()
+                await pilot.pause()
+                return list(reads)
+
+            # the default of the palette: both scopes
+            got = await one_tick()
+            assert _touches(got, flags.addr, flags.size)
+            assert _touches(got, status.addr, status.size)
+
+            # 'reg map' only: the module of the rows, nothing of the rest
+            app.set_update_asserts(False)
+            got = await one_tick()
+            assert _touches(got, flags.addr, flags.size)
+            assert _touches(got, v_reset.addr, v_reset.size)
+            assert not _touches(got, status.addr, status.size)
+            assert all(_TOP_ADDR <= a < _TOP_ADDR + 0x1000 for a, _ in got)
+
+            # 'asserts' only: the asserting registers, not the rest of the
+            # module the register map happens to show
+            app.set_update_reg_map(False)
+            app.set_update_asserts(True)
+            got = await one_tick()
+            assert _touches(got, status.addr, status.size)
+            assert _touches(got, flags.addr, flags.size)
+            assert not _touches(got, v_reset.addr, v_reset.size)
+
+            # no scope: the tick re-checks the cache and reads nothing
+            app.set_update_asserts(False)
+            assert await one_tick() == []
+
+    _run(run())
+
+
+def test_update_clears_only_the_registers_it_read():
+    """The 'RC' box clears the rc registers *the tick read*: with the
+    'reg map' scope the ones of the shown module (``clear_reg_rc``), with
+    the 'asserts' scope the asserting registers of the tree
+    (``clear_assert_tree``) — an rc register that was not read is left
+    alone, clearing it would drop an event the next read never sees."""
+
+    async def run():
+        top = make_demo()
+        reads = _read_spy(top)
+        clears = {"rc": 0, "assert": 0}
+        clear_reg_rc = top.clear_reg_rc
+        clear_assert_tree = top.clear_assert_tree
+
+        async def spy_reg_rc(*args, **kwargs):
+            clears["rc"] += 1
+            return await clear_reg_rc(*args, **kwargs)
+
+        async def spy_assert_tree(*args, **kwargs):
+            clears["assert"] += 1
+            return await clear_assert_tree(*args, **kwargs)
+
+        top.clear_reg_rc = spy_reg_rc
+        top.clear_assert_tree = spy_assert_tree
+
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(120, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+
+            async def one_tick():
+                clears["rc"] = 0
+                clears["assert"] = 0
+                await app.run_worker(
+                    app._refresh_worker(), exit_on_error=False
+                ).wait()
+                await pilot.pause()
+
+            assert app._update_clears_rc is True
+            await one_tick()
+            assert clears == {"rc": 1, "assert": 1}
+
+            # no 'asserts' scope: nothing of the tree was read, so the
+            # triggered asserts of the tree are not cleared either
+            app.set_update_asserts(False)
+            await one_tick()
+            assert clears == {"rc": 1, "assert": 0}
+
+            # no 'reg map' scope: the shown module was not read either
+            app.set_update_reg_map(False)
+            app.set_update_asserts(True)
+            await one_tick()
+            assert clears == {"rc": 0, "assert": 1}
+
+            # 'clear rc' off: nothing is cleared at all
+            app.set_update_reg_map(True)
+            app.set_update_clears_rc(False)
+            await one_tick()
+            assert clears == {"rc": 0, "assert": 0}
+
+    _run(run())
+
+
+def test_mem_view_sign_extends_like_the_register_map():
+    """An ExternalMem lane of a ``sint`` narrower than its element shows
+    the signed value (decimal) and the sign extended hex of the module
+    register maps — not the unsigned number of the stored bits."""
+
+    async def run():
+        top = make_sintmem_top()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(110, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            mem = top.arr_external_mem[0]
+            assert isinstance(mem, ExternalMemVec)
+
+            def column():
+                return [_cell(app, row, NAME) for row in range(app.table.row_count)], [
+                    _cell(app, row, VALUE) for row in range(app.table.row_count)
+                ]
+
+            # the vector register of the same value type: the reference
+            names, values = column()
+            assert values[names.index("SVEC")] == "[ -8, 7, -1 ]"
+
+            await _select_node(app, _find_node(app, mem), pilot)
+            names, values = column()
+            assert values[names.index("SMEM[0]")] == "-8"
+            assert values[names.index("SMEM[1]")] == "7"
+            assert values[names.index("SMEM[2]")] == "-1"
+            # the input line prefills with the value the row shows
+            assert app._value_str(mem, 0) == "-8"
+
+            # the hex display: sign extended, same digits as the register
+            await pilot.press("x")
+            await pilot.pause()
+            names, values = column()
+            assert values[names.index("SMEM[0]")] == "0xFF8"
+            assert values[names.index("SMEM[1]")] == "0x007"
+            assert values[names.index("SMEM[2]")] == "0xFFF"
+
+            # the input line prefills with the value the row shows
+            assert app._value_str(mem, 0) == "0xFF8"
 
     _run(run())

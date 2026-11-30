@@ -15,8 +15,9 @@ Pass a real `skmap.Module` (e.g. built with `make_module`) and the app shows:
 | **right table** | the register map of the selected module — `Addr | T | Acc | Name | Value | Description` (mirrors `Module.print_reg_map_cached` / `RegMapTable`), flags expanded as sub-rows; vector registers can be expanded into one row per vector index (`e`) |
 | **bottom log** | an **event log** of the triggered register assets (asserts): every check that finds triggered asserts appends a **timestamped table** block (like `print_table_reg_list(list_reg, title='Asserts')`) — the log grows over time |
 
-The workspace is **tabbed**: alongside the **skmap** tab (register map:
-tree + table + assert log) there is a **regio tab** hosting the embedded [regio_ui](../regio_ui) log — every regio operation the TUI performs (reads, writes, clear-rc, periodic updates) is shown there and new operations can be sent (see *Regio tab*).  Switching to the regio tab uses the **full page** for it (the register map, value input and assert log all belong to the *skmap* tab and are hidden while the regio tab is shown).
+The workspace is **tabbed** (keys `9` / `0`, the tab strip shows them as
+`9 skmap` / `0 regio`): alongside the **skmap** tab (register map:
+tree + table + assert log) there is a **regio tab** hosting the embedded [regio_ui](../regio_ui) log — every regio operation the TUI performs (reads, writes, clear-rc, periodic updates) is shown there and new operations can be sent (see *Regio tab*).  Switching to the regio tab uses the **full page** for it (the register map, value input and assert log all belong to the *skmap* tab and are hidden while the regio tab is shown).  Within the skmap tab each of the three panes can be shown / hidden on its own (`1` / `2` / `3`).
 
 Uses skmap's native vocabulary: `Acc` codes `na/k/ro/rc/rw/wt` in the *Acc*
 column, and skmap's notion of a **trigger** (register write).
@@ -45,8 +46,7 @@ currently displayed is **highlighted** (bold bright blue).
 | `a` | re-run `make_tree()` + `check_assert_tree_cached()` and append the triggered asserts to the log |
 | `l` | **log cursor**: move the cursor into the assert log (it does not cycle the assert level any more — that is `L`).  While it is inside the log, `up` / `down` move it over the logged asserts (the log scrolls with it and its border title names the selected one), `enter` moves the register map cursor onto that assert (switching the shown module when needed) and `l` / `escape` / `tab` move the cursor back out of the log, to the panel it came from (see *Assert log*). A **click** on a logged assert moves the cursor there too, a click on another panel leaves the log cursor |
 | `L` | cycle the **assert level** (debug → info → warn → error → fatal, it starts at `warn`): asserts below the level are no longer logged (see *Assert log*) |
-| `u` | cycle the **update period** (off → 1 → 5 → 30 s): every period the app calls `Module.read_all_tree()`, re-checks the asserts (appending any triggered ones to the log) and clears the `rc` registers (see *Assert log*) |
-| `U` | **update, no RC**: cycles the *same* update periods as `u` and does the same periodic read + re-check + log, but the update then clears **nothing** (neither `clear_reg_rc()` nor `clear_assert_tree()`), for a SoC where other software serves the `rc` registers too (the log border title shows `keep RC`, see *Assert log*) |
+| `u` | cycle the **update period** (off → 1 → 5 → 30 s): every period the app reads from the device what the settings select (by default the registers of the shown module *and* every register of the tree that carries an assert), re-checks the asserts (appending any triggered ones to the log) and clears the `rc` registers **it read** (see *Assert log*, *Settings palette*) |
 | `R` | **read all**: a one-shot read — calls `Module.read_all()` on *every* module (registers + external mem caches, from the device), then re-checks the asserts (appending a block to the log if any are triggered) and updates the shown *Value* cells.  Unlike the periodic update it clears **nothing** and does **not** move the row cursor |
 | `r` | **read**: read the currently selected value from the device.  With the **register map** focused it reads the asset under the table cursor (register / flag / external mem) — a flag row (a `RegFlags` or one of its `RFlag` bits) reads the whole `RegFlags` and refreshes **every** flag under it; with the **tree** focused it calls `Module.read_all()` on the module under the tree cursor.  The read refreshes the skmap cache and the shown *Value* cells, and appends a block to the assert log for any read `Reg` / `RFlag` (or module) whose assert is triggered |
 | `+` / `-` | **step value**: add / subtract the **step increment** (1 by default, set with `s`) to the value under the table cursor and write the result.  The step is done on the **bits** of the register (like the hex display and a hex input, so the `v_convert_wr` / `v_convert_rd` of a recipe are not applied), and the result **wraps** in the width of the value (`0xFF` + 1 = `0x00`, `0x00` - 1 = `0xFF`, a `sint` the same way: `0x7F` + 1 = `0x80` = -128).  A bool / flag is one bit, so there a step is a **toggle** — a single bool, every bit of a flag (a **vector flag** toggles all of its vector indexes), or every flag of a flag register (what the `t` key used to do, `+` / `-` replace it).  A lane row steps just that lane, the header row of a vector (or `ExternalMemVec`) every lane.  Only `rw` / `wt` values can be stepped; a stepped value that does not pass the `v_check` of the register is rejected by the register (logged, the shown value stays).  **Holding the key is safe**: a press only *queues* the step and a single worker runs the queued steps one at a time — each write finishes (updating the register cache) before the next step computes its value from that cache — so the device sees a strictly stepping series of values, never overlapping operations and never the same value written twice in a row |
@@ -56,7 +56,9 @@ currently displayed is **highlighted** (bold bright blue).
 | `e` | toggle **expanding vector registers** in the register map into one row per vector index (like the `ExternalMemVec` view, see *Display options*) |
 | `shift` + `up` / `down` | in the register map or the tree: move the selected row / the cursor **5** lines at a time (instead of one) |
 | `shift` + `left` / `right` | in the register map: scroll horizontally by **5×** the amount a plain `left` / `right` moves the cursor (the cursor does not move); in the tree: scroll horizontally by **5** cells (a plain `left` / `right` expands / collapses the cursor node there instead of scrolling) |
-| `1` / `2` | switch to the **skmap** tab (register map) / the **regio** tab (the embedded regio_ui log — see *Regio tab*); the tab strip shows the labels `1 skmap` / `2 regio` |
+| `1` / `2` / `3` | show / hide a **pane** of the skmap tab: the **module tree** / the **register map** (with the value input line, which edits its rows) / the **assert log**.  The panes that stay **take the freed space** (the tree fills the workspace without the register map, the workspace the page without the log, and a workspace with nothing left in it steps back for the log), and they get their size — the stylesheet one or the one a divider drag left — back when the hidden pane returns.  Hiding the pane that has the focus moves the focus to a pane that stays (the `tab` cycle skips hidden panes too); a pane a key needs is shown again by it — `l` brings a hidden log back, `enter` on a logged assert a hidden register map |
+| `/` | open the **settings palette**: the periodic update (on / off, its rate in seconds, what it reads, whether it clears `rc`), the assert log level (stepped with `+` / `-`) and the `+` / `-` step increment.  Everything applies as it is edited, `escape` closes it (see *Settings palette*) |
+| `9` / `0` | switch to the **skmap** tab (register map) / the **regio** tab (the embedded regio_ui log — see *Regio tab*); the tab strip shows the labels `9 skmap` / `0 regio` |
 | `p` | on the **regio tab**: start / stop **capturing** the regio operation log (the regio_ui view's own key) |
 | `m` | on the **regio tab** only: **reg map** — switch to the skmap tab and put the register map cursor on the register that contains the regio address under the cursor (the address of the operations-log row under its cursor, or the address typed in the form's address field, see *Regio tab*).  The vanilla `regio_ui` has no such key, and on the skmap tab it is disabled |
 
@@ -190,7 +192,8 @@ An external mem whose value type is a vector is an
 `skmap.external_mem.ExternalMemVec`.  Selecting it in the tree opens a
 **vec view**: a header row (the border title shows the mem's addr,
 type, acc, name and description) plus **one row per vector index**, the
-value cells read with `ExternalMemVec.read_idx_rich_str_cached` and the
+value cells formatted **like the cells of a register lane** (hex for
+`bits` and with `x` on, decimal otherwise — see *Display options*) and the
 whole mem read from the device on open.  Pressing `enter`:
 
 | row | `enter` does |
@@ -199,6 +202,14 @@ whole mem read from the device on open.  Pressing `enter`:
 | the header row, `rw` / `wt` | opens one input column per lane (all prefilled); `enter` writes every lane |
 | a lane row, `rc` | writes zero to that lane (`write_idx_uint(idx, 0)`) |
 | the header row, `rc` | writes zero to every lane |
+
+A `sint` lane is **masked to its value width and sign extended from it**,
+exactly like a register of the same value type: a 12-bit signed lane
+stored in a 16-bit element shows `-8` (and `0xFF8` with `x` on), not the
+unsigned number of the stored bits (61432).  skmap's
+`ExternalMemVec.read_idx_uint_cached` masks the stored bytes to the value
+width (`RegVec` does the same, an element can be wider than its value),
+and `skmap_ui.app._mem_lane_value` reads the lane through it.
 
 ### Clearing `rc` registers (update / `C`)
 
@@ -210,34 +221,81 @@ shows that module) and `Module.clear_assert_tree()` on the top module
 neither trigger nor log any new assert; the shown *Value* cells are
 simply refreshed from the (now updated) cache.
 
-The periodic update (the `u` key) reads the whole tree from the device,
-re-checks the asserts (appending to the log), and then clears the
+The periodic update (the `u` key) reads what the settings select (see
+*Settings palette*: the registers of the module the register map shows,
+every register of the tree that carries an assert, or both), re-checks
+the asserts (appending to the log), and then clears the
 shown module's `rc` registers (`clear_reg_rc()`) and the triggered
 asserts of the whole tree (`clear_assert_tree()`) — the same clear
 step as `C`, only preceded by a device read + re-check — so the next
-update only logs new events.
+update only logs new events.  Only **what the update read** is cleared:
+an `rc` register that was not read has not been served, and clearing it
+would drop an event the next read never sees.
 
-The `U` key (update, no RC) runs **the same periodic update** but skips
-that clear step, so nothing is cleared at all:
+Whether the update clears at all is the **`clear rc`** box of the
+settings palette (`/`), off it skips that clear step and nothing is
+cleared:
 
-| key | update period | reads / re-checks / logs | `clear_reg_rc()` + `clear_assert_tree()` |
-|-----|---------------|--------------------------|------------------------------------------|
-| `u` | off → 1 → 5 → 30 s | yes | **yes** — the next update only logs new events |
-| `U` | off → 1 → 5 → 30 s | yes | **no** — an assert keeps being logged until *someone else* clears it |
+| `clear rc` | update period (`u`) | reads / re-checks / logs | `clear_reg_rc()` + `clear_assert_tree()` |
+|------------|---------------------|--------------------------|------------------------------------------|
+| on (default) | off → 1 → 5 → 30 s | yes | **yes** — the next update only logs new events |
+| off | off → 1 → 5 → 30 s | yes | **no** — an assert keeps being logged until *someone else* clears it |
 
-Use `U` when other software on the SoC reads (and clears) the `rc`
+Turn it off when other software on the SoC reads (and clears) the `rc`
 registers too: skmap_ui then only watches them, so it can never clear an
 `rc` register that the other software has not served yet (and loose that
 event for it).  The price is that skmap_ui keeps appending the *same*
 triggered assert on every tick until whoever owns the clearing clears it
-— which is exactly what shows that the event is still unserved.  Both
-keys cycle the same periods, so `u` / `U` also switch back and forth; the
-log border title shows `keep RC` while nothing is cleared.
+— which is exactly what shows that the event is still unserved.  The
+log border title shows `keep RC` while nothing is cleared; cycling the
+rate with `u` never changes the box, so a tick never silently starts
+clearing again.
+
+## Settings palette (`/`)
+
+The keys of the register map do what they do; the **`/` key** opens a
+modal palette with the options they only touch part of (it is modal:
+while it is open the keys of the register map do not fire, `escape`
+closes it again).  It is one column of **three groups** — `update`,
+`assert log`, `step` — each of them a plain form: the name of a field in
+its column, the widget that holds it next to it:
+
+```
+ update
+   ▐X▌ updating   ▐X▌ reg map   ▐X▌ asserts   ▐X▌ clear rc
+   rate (s)     [   1   ]
+
+ assert log
+   level        warn   + / -
+
+ step
+   increment    [   1   ]
+
+        enter / esc: close
+```
+
+Every widget applies **as it changes**, so the palette can stay open
+while the update it just enabled ticks; a number input applies while it
+is typed in and on `enter` (which closes the palette).
+
+| widget | default | what it does |
+|--------|---------|--------------|
+| `updating` | off | a periodic update runs — the same switch as `u`, which cycles the fixed off / 1 / 5 / 30 s periods while the palette takes any rate |
+| `rate (s)` | `1` | the period of that update in **seconds**, any float (`0.05` ticks fast on a simulation, `30` is slow on hardware).  A running update is re-timed at once; a rate <= 0 is refused |
+| `reg map` | on | the update reads the registers the register map **currently shows**: the module of its rows (`Module.read_all()`), or the external mem when a mem view is shown |
+| `asserts` | on | the update reads **every register of the tree that carries an assert** (a `RegFlags` is read as a whole, its flags are bits of it).  What an assert monitor watches, without reading the registers that can never assert |
+| `clear rc` | on | the update clears the `rc` registers **it read** (see *Clearing `rc` registers*).  Off, it only watches them — for a SoC where other software serves those registers |
+| `level` | `warn` | the assert log level (the lowest severity the log shows), stepped with `+` / `-` — `L` cycles the same level |
+| `increment` | `1` | what `+` / `-` add to / take from a value, an integer >= 1 (`0x`-hex accepted) — `s` prompts for the same value in the input bar |
+
+With **both** `reg map` and `asserts` off the update reads nothing: it
+only re-checks the cached values and logs what triggers (no bus traffic,
+but also no new values).  With `clear rc` off nothing is cleared.
 
 ## Regio tab (embedded regio_ui)
 
-The workspace is tabbed (the strip shows `1 skmap` / `2 regio`, keys
-`1` / `2` switch): between the **skmap** tab (the
+The workspace is tabbed (the strip shows `9 skmap` / `0 regio`, keys
+`9` / `0` switch): between the **skmap** tab (the
 register map) and the **regio tab**, which embeds the
 [regio_ui](../regio_ui) view (the
 `Time | Address | Op | Data` operations log, a status line and the
@@ -264,7 +322,8 @@ form's `wr`/`rd` op, `c` clears the log, `p` toggles the capture, and
 `enter` on a log row autofills the form (see the regio_ui docs).  The
 footer there shows only `c` (clear — clears the log of the **shown**
 tab), `p` (capture) and `m` (reg map): the register-map keys (`r`, `R`,
-`a`, `x`, …) are *disabled* on the regio tab; the tab keys `1` / `2` —
+`a`, `x`, the pane keys `1` / `2` / `3`, the `/` palette, …) are
+*disabled* on the regio tab; the tab keys `9` / `0` —
 which switch between the tabs — keep working while staying out of the
 footer.
 
@@ -308,7 +367,7 @@ The log view's border shows the **date and time of the last assert check
 and what it found**, plus the current options, e.g.
 `asserts (level >= warn)  ·  last check: 2026-08-30 05:54:04  ·  2
 triggered, worst error  ·  update: 5 s` (or `update: off`, plus
-`·  keep RC` for the `U` update).  A check that found nothing says
+`·  keep RC` while the update does not clear).  A check that found nothing says
 `nothing triggered`, so the empty log of a healthy module is clearly a
 check that ran and not an update that never happened.  While the `l` log
 cursor is inside the log it also names the assert the cursor is on:
@@ -344,9 +403,9 @@ The four options:
 | option | CLI | key | effect |
 |--------|-----|-----|--------|
 | assert level | `--asserts-level {debug,info,warn,error,fatal}` (default `warn`) | `L` | asserts below the level still count for the *worst* level, but are **not** listed in the log — the log starts at `warn`, so it shows what is wrong and not every debug and info assert of the design; the `l` key is the log cursor (see *Log cursor*) |
-| update period | `--refresh SECS` (default `0` = off) | `u` (cycles off/1/5/30) | every period the app 1. calls `Module.read_all_tree()` (all registers of the whole tree, including external mem caches, are **read from the device**), 2. re-checks the asserts — appending a block to the log if any are triggered — and updates the *Value* cells of the displayed table, and 3. clears all `rc` registers of the *selected* module via `Module.clear_reg_rc()` and the triggered asserts of the *whole tree* via `Module.clear_assert_tree()`, so the next update only logs **new** events. Register writes made while an update / read-all is in progress are **held** until it has finished (see *Editing register values*) |
+| update period | `--refresh SECS` (default `0` = off) | `u` (cycles off/1/5/30) | every period the app 1. reads from the device what the settings select (the shown module via `Module.read_all()`, every register of the tree that carries an assert, or both — see *Settings palette*), 2. re-checks the asserts — appending a block to the log if any are triggered — and updates the *Value* cells of the displayed table, and 3. clears the `rc` registers **it read**: those of the *selected* module via `Module.clear_reg_rc()` and, when the assert registers were read, the triggered asserts of the *whole tree* via `Module.clear_assert_tree()`, so the next update only logs **new** events. Register writes made while an update / read-all is in progress are **held** until it has finished (see *Editing register values*) |
 | read all | — | `R` | a **one-shot** read: calls `Module.read_all()` on every module (registers + external mem caches, from the device), then re-checks the asserts (appending a block to the log if any are triggered) and updates the shown *Value* cells — clears **nothing** (the `rc` registers stay set) |
-| update, no RC | — | `U` | the same periodic update as `u` (same periods, same read + re-check + log), but the update clears **nothing** — for a SoC where other software serves the `rc` registers (see *Clearing `rc` registers*) |
+| keep rc | — | `/` → `clear rc` | the periodic update clears **nothing** (neither `clear_reg_rc()` nor `clear_assert_tree()`) and only watches the `rc` registers — for a SoC where other software serves them (see *Clearing `rc` registers*) |
 | read | — | `r` | reads the currently selected value from the device: the asset under the **register map** cursor (a flag row reads the whole `RegFlags` and refreshes **every** flag under it), or `Module.read_all()` on the **tree**'s selected module — refreshes the skmap cache and the shown *Value* cells, and appends a block to the log for any read `Reg` / `RFlag` (or module) whose assert is triggered |
 | step value | — | `+` / `-` | (register map focused) add / subtract the step increment to the bits of the value under the cursor, wrapping in its width (a bool / flag toggles); a lane row steps that lane, a vector header row every lane; held keys queue their steps and are written one at a time (a strictly stepping series, no duplicate consecutive writes) |
 | step increment | — | `s` | the increment of the `+` / `-` keys (1 by default); the value input line asks for it (decimal or `0x`-hex, `>= 1`, enter sets / esc keeps) |
