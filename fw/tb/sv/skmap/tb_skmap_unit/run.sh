@@ -1,0 +1,45 @@
+#!/usr/bin/env sh
+# run the skmap unit testbench with verilator
+# (replica of the skmap vhdl tb run.sh: the dependency list is the fixed list
+#  of skmap + raminf system verilog sources, given in compilation order below)
+
+cd "$(dirname "$0")" || exit 1
+ROOT=../../../../../
+
+LIB_RAMINF=$ROOT/fw/lib/sv/raminf
+LIB_SKMAP=$ROOT/fw/lib/sv/skmap
+TOP=tb_skmap_unit
+
+VERILATOR_ARGS="
+  --cc
+  --exe
+  --build
+  -Wall
+  -Wno-UNUSEDSIGNAL
+  -Wno-UNUSEDPARAM
+  -Wno-BLKSEQ
+  -Wno-DECLFILENAME
+  -Wno-MULTIDRIVEN
+  --top-module $TOP
+  $LIB_RAMINF/raminf_pkg.sv
+  $LIB_SKMAP/skmap_pkg.sv
+  $LIB_RAMINF/raminf_delay_fixed.sv
+  $LIB_RAMINF/raminf_reduce_bitwise_tree.sv
+  $LIB_RAMINF/raminf_reduce_num_tree.sv
+  $LIB_RAMINF/raminf_mux_1hot.sv
+  $LIB_RAMINF/raminf_rqst_local_decode.sv
+  $LIB_RAMINF/raminf_regs_k.sv
+  $LIB_RAMINF/raminf_regs_rw.sv
+  $LIB_RAMINF/raminf_rply_combine.sv
+  $LIB_SKMAP/skmap_unit.sv
+  $TOP.sv
+  tb_main.cpp
+"
+
+# DUMP=1 ./run.sh also writes tb_skmap_unit.vcd (viewable with gtkwave)
+if [ "$1" = "dump" ]; then
+  VERILATOR_ARGS="$VERILATOR_ARGS --trace"
+fi
+
+verilator $VERILATOR_ARGS -Mdir obj_dir || exit 1
+./obj_dir/V$TOP

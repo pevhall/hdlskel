@@ -1,0 +1,41 @@
+// tb_main.cpp
+// Simulation main for tb_raminf_regs: drives clk_i with a 1 ns period,
+// the testbench itself stops the simulation ($finish) after its cycle limit
+// (replica of the `--stop-time` of the nvc run.sh).
+
+#include <verilated.h>
+#include "Vtb_raminf_regs.h"
+
+double timestamp = 0;  // time in ps
+
+double sc_time_stamp() { return timestamp; }
+
+int main(int argc, char** argv, char** envp) {
+  Verilated::commandArgs(argc, argv);
+  Vtb_raminf_regs* top = new Vtb_raminf_regs;
+
+  int clk = 0;
+  // reset phase: 3 clock cycles with rst_n_i = 0
+  for (int i = 0; i < 3; i++) {
+    for (int h = 0; h < 2; h++) {
+      clk = !clk;
+      top->clk_i = clk;
+      top->rst_n_i = 0;
+      top->eval();
+      timestamp += 500;  // ps
+    }
+  }
+  top->rst_n_i = 1;
+  // half period = 500 ps, one eval per half period, run until the
+  // testbench raises $finish (gotFinish)
+  while (!Verilated::gotFinish()) {
+    clk = !clk;
+    top->clk_i = clk;
+    top->eval();
+    timestamp += 500;  // ps
+  }
+
+  top->final();
+  delete top;
+  return 0;
+}
