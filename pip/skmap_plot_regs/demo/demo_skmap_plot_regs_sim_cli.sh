@@ -23,10 +23,10 @@
 # NOTE on the regio_ui TUI: instead of the headless proxy the full
 # regio_ui TUI can relay the same traffic (`python3 -m regio_ui -p
 # $SIM_PORT --listen-port $PROXY_PORT`, its own terminal window) and
-# logs every operation the two clients do. Serving a *cache file*
-# there (-f build/nvc/module_recipe.skmap) is NOT equivalent: the
-# cache is a snapshot (it goes stale, see the module head checksum)
-# and writes would never reach the simulation.
+# logs every operation the two clients do. Serving a *cache file* there
+# (with --load-cache-file build/nvc/module_recipe.skmap) is NOT
+# equivalent: the cache is a snapshot (it goes stale, see the module head
+# checksum) and writes would never reach the simulation.
 #
 # Environment overrides:
 #   HOST=127.0.0.1 SIM_PORT=39600 PROXY_PORT=39601 PLOT_REGS="temp regs_rw" \
@@ -40,7 +40,7 @@ SKMAP_UI_SRC_DIR="$SCRIPT_DIR/../../skmap_ui/src"   # skmap_ui TUI (foreground)
 REGIO_SRC_DIR="$SCRIPT_DIR/../../regio/src"   # regio_proxy_headless.py lives in the regio project
 cd "$SCRIPT_DIR"
 
-TB_DIR="../../../fw/tb/skmap/tb_py_skmap_module_recipe"
+TB_DIR="../../../fw/tb/vhdl/skmap/tb_py_skmap_module_recipe"
 REG_MODULE="$TB_DIR/recipe_test_bench_module.py"
 HOST="${HOST:-127.0.0.1}"
 SIM_PORT="${SIM_PORT:-39600}"     # regio PORT_DEFAULT = 0x9AB0

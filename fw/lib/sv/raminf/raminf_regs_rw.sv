@@ -28,16 +28,24 @@ module raminf_regs_rw
   input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
   output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o,
 
-  output logic [REGS_DATA_W*RAMINF_WREN_W/RAMINF_DATA_W-1:0] regs_wr_wren_o [0:REGS_LEN-1],
-  output logic [REGS_DATA_W-1:0] regs_wr_data_o [0:REGS_LEN-1],
-  input  logic [REGS_DATA_W-1:0] regs_rd_data_i [0:REGS_LEN-1]
+  // register face, flat packed vectors: register ii at bit ii*REGS_DATA_W,
+  // byte strobe bb of register ii at bit ii*REGS_WREN_W + bb (the convention
+  // of the system verilog library: flat packed arrays on every signal that is
+  // not mapped in a memory component)
+  output logic [REGS_LEN*REGS_DATA_W*RAMINF_WREN_W/RAMINF_DATA_W-1:0] regs_wr_wren_o,
+  output logic [REGS_LEN*REGS_DATA_W-1:0] regs_wr_data_o,
+  input  logic [REGS_LEN*REGS_DATA_W-1:0] regs_rd_data_i
 );
 
   localparam int unsigned WORD_W            = RAMINF_DATA_W / RAMINF_WREN_W;
   localparam int unsigned REGS_WREN_W       = REGS_DATA_W / WORD_W;
   localparam int unsigned LOCAL_RAMINF_DEPTH = raminf_pkg::raminf_get_local_depth(REGS_LEN, REGS_DATA_W, RAMINF_DATA_W);
   localparam int unsigned REGS_PAD_LEN      = raminf_pkg::raminf_get_ram_pad(REGS_LEN, REGS_DATA_W, RAMINF_DATA_W);
-  localparam int unsigned LOCAL_RAMINF_ADDR_W = raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH);
+  // minimum of 1: a 1 entry bank has ceil_log2(1) = 0 address bits, a zero
+  // width packed range is not legal system verilog (the vhdl tolerates the
+  // empty range), the single bit of a 1 entry bank carries the address 0
+  localparam int unsigned LOCAL_RAMINF_ADDR_W = (raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH) < 1)
+                                                ? 1 : raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH);
 
   typedef Raminf #(RAMINF_DATA_W, LOCAL_RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t local_rqst_t;
   typedef Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_t;
@@ -121,22 +129,17 @@ module raminf_regs_rw
   // regs_ramface_rd_data <= to_vec_slv(to_flat(regs_rd_data_i & regs_pad), RAMINF_DATA_W)
   //-----------------------------------------------------------------------------
   logic [LOCAL_RAMINF_DEPTH*RAMINF_DATA_W-1:0] rd_flat;
-  logic [REGS_LEN*REGS_DATA_W-1:0] rd_data_flat;
-
-  for (genvar ii = 0; ii < REGS_LEN; ii++) begin : gl_rd_data_flat
-    assign rd_data_flat[ii*REGS_DATA_W +: REGS_DATA_W] = regs_rd_data_i[ii];
-  end : gl_rd_data_flat
 
   if (REGS_PAD_LEN == 0) begin : g_no_pad
     if (LOCAL_RAMINF_DEPTH*RAMINF_DATA_W == REGS_LEN*REGS_DATA_W) begin : g_equal
-      assign rd_flat = rd_data_flat;
+      assign rd_flat = regs_rd_data_i;
     end else begin : g_extend
       logic [LOCAL_RAMINF_DEPTH*RAMINF_DATA_W-REGS_LEN*REGS_DATA_W-1:0] ext_zero = '0;
-      assign rd_flat = {ext_zero, rd_data_flat};
+      assign rd_flat = {ext_zero, regs_rd_data_i};
     end : g_extend
   end else begin : g_pad
     logic [REGS_PAD_LEN*REGS_DATA_W-1:0] pad_flat = '0;
-    assign rd_flat = {pad_flat, rd_data_flat};
+    assign rd_flat = {pad_flat, regs_rd_data_i};
   end
 
   for (genvar ii = 0; ii < LOCAL_RAMINF_DEPTH; ii++) begin : gl_rd_unpack
@@ -144,8 +147,9 @@ module raminf_regs_rw
   end : gl_rd_unpack
 
   //-----------------------------------------------------------------------------
-  // regs_wr_data_o(ii) / regs_wr_wren_o(ii): slice of the flat local ramface
-  // words (replica of the flat extract loop of the VHDL)
+  // regs_wr_data_o / regs_wr_wren_o: the low REGS_LEN register slices of the
+  // flat local ramface words (the registers sit contiguously at the start of
+  // the flat image, replica of the flat extract loop of the VHDL)
   //-----------------------------------------------------------------------------
   logic [LOCAL_RAMINF_DEPTH*RAMINF_DATA_W-1:0] wr_data_flat;
   logic [LOCAL_RAMINF_DEPTH*RAMINF_WREN_W-1:0] wr_wren_flat;
@@ -155,10 +159,8 @@ module raminf_regs_rw
     assign wr_wren_flat[ii*RAMINF_WREN_W +: RAMINF_WREN_W] = regs_raminf_wr_wren[ii];
   end : gl_wr_unpack
 
-  for (genvar ii = 0; ii < REGS_LEN; ii++) begin : gl_regs_wr_out
-    assign regs_wr_data_o[ii] = wr_data_flat[ii*REGS_DATA_W  +: REGS_DATA_W];
-    assign regs_wr_wren_o[ii] = wr_wren_flat[ii*REGS_WREN_W  +: REGS_WREN_W];
-  end : gl_regs_wr_out
+  assign regs_wr_data_o = wr_data_flat[REGS_LEN*REGS_DATA_W-1:0];
+  assign regs_wr_wren_o = wr_wren_flat[REGS_LEN*REGS_WREN_W-1:0];
 
 endmodule
 

@@ -4,6 +4,9 @@ from pathlib import Path
 
 gui        : bool = True
 script_dir = Path(__file__).resolve().parent
+# the project config is at the repository root, reached from the directory of
+# this script so the run does not depend on the current directory
+root_dir   = script_dir.parents[4]
 
 name = 'tb_skmap_module_basic'
 top_entity = name
@@ -12,7 +15,7 @@ top_file = script_dir / f'{name}.vhd'
 # refers to them as work.*, that is the current library of the simulator), so the
 # top of the analysis has to be named in that library too
 LIB = 'hdlskel'
-dep = analyse(config_files ='hdldepends.toml', top_file=top_file, top_lib=LIB)
+dep = analyse(config_files = root_dir/'hdldepends.toml', top_file=top_file, top_lib=LIB)
 dep.print_compile_order()
 compile_order = dep.to_dict()['files']
 if 0:

@@ -24,8 +24,12 @@ size_t auto_int(const std::string& s) {
 void add_parser_args(CLI::App& app, RegioArgs& args) {
     app.add_option("-i,--host", args.host,
                    "Connect to SKMap TCP Regio server")->capture_default_str();
-    app.add_option("-f,--file", args.file,
-                   "Take inputs from SKMap cached file");
+    // no short form and not a bare `--file`: the option is specific (it loads
+    // a regio cache file) and it is primarily a debug feature (mirrors the
+    // help of regio/cli_utils.py)
+    app.add_option("--load-cache-file", args.load_cache_file,
+                   "Take inputs from SKMap cached file (debug: replays a "
+                   "captured regio cache, no firmware behind it)");
     app.add_option("-p,--port", args.port,
                    "SKMap TCP Regio server's port")->capture_default_str();
     app.add_flag("--debug-print-regio", args.debug_print_regio,
@@ -35,12 +39,12 @@ void add_parser_args(CLI::App& app, RegioArgs& args) {
 }
 
 std::shared_ptr<Regio> make_regio_from_args(const RegioArgs& args) {
-    const bool use_file = !args.file.empty();
+    const bool use_file = !args.load_cache_file.empty();
     std::shared_ptr<Regio> rio;
 
     if (use_file) {
         auto cache = std::make_shared<RegioCache>();
-        cache->load_from_file(args.file);
+        cache->load_from_file(args.load_cache_file);
         cache->error_on_write(false);
         rio = cache;
     } else {

@@ -106,6 +106,6 @@ capture() { # <test bench dir> <image file> <modules expected in the tree>
     trap - EXIT
 }
 
-capture fw/tb/skmap/tb_py_skmap_tree            test/data/test_tree.skmap   30
-capture fw/tb/skmap/tb_py_skmap_module_recipe   test/data/test_recipe.skmap 1
+capture fw/tb/vhdl/skmap/tb_py_skmap_tree            test/data/test_tree.skmap   30
+capture fw/tb/vhdl/skmap/tb_py_skmap_module_recipe   test/data/test_recipe.skmap 1
 echo DONE

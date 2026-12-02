@@ -100,9 +100,12 @@ module tb_raminf_regs
   raminf_rply_t raminf_rply_regs_k;
   raminf_rply_t raminf_rply_regs_rw;
 
-  logic [REGS_WREN_W-1:0] regs_wr_wren [0:REGS_RW_LEN-1];
-  logic [REGS_DATA_W-1:0] regs_wr_data [0:REGS_RW_LEN-1];
-  logic [REGS_DATA_W-1:0] regs_rd_data [0:REGS_RW_LEN-1];
+  // the register face of the rw bank, flat packed vectors (the convention of
+  // the system verilog library: flat packed arrays on every signal that is
+  // not mapped in a memory component)
+  logic [REGS_RW_LEN*REGS_WREN_W-1:0] regs_wr_wren;
+  logic [REGS_RW_LEN*REGS_DATA_W-1:0] regs_wr_data;
+  logic [REGS_RW_LEN*REGS_DATA_W-1:0] regs_rd_data;
   assign regs_rd_data = regs_wr_data;
 
   // -------------------------------------------------------------------------

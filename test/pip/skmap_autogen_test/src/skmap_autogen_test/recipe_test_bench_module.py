@@ -1,1 +1,1 @@
-../../../../../fw/tb/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.py
+../../../../../fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.py

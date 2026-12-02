@@ -28,7 +28,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 for _path in (ROOT / 'pip' / 'skmap' / 'src',
               ROOT / 'pip' / 'regio' / 'src',
-              ROOT / 'fw' / 'tb' / 'skmap' / 'tb_py_skmap_module_recipe'):
+              ROOT / 'fw' / 'tb' / 'vhdl' / 'skmap' / 'tb_py_skmap_module_recipe'):
     sys.path.insert(0, str(_path))
 
 from regio.cache import RegioCache            # noqa: E402

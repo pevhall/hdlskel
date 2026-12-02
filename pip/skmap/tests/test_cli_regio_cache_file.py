@@ -6,8 +6,8 @@
 They are the two directions of the same snapshot (see
 `test_module_cache_regio.py` for the module functions behind them).  The tests
 run `skmap.cli_utils.main` on the cached regio image of `test/data`, so no
-simulation is needed: `-f FILE` makes a `regio.cache.RegioCache` out of the
-image and everything the modules write goes in that cache.
+simulation is needed: `--load-cache-file FILE` makes a `regio.cache.RegioCache` out of
+the image and everything the modules write goes in that cache.
 
 Run with: python3 -m pytest pip/skmap/tests -q
 """
@@ -22,7 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 for _path in (ROOT / 'pip' / 'skmap' / 'src',
               ROOT / 'pip' / 'regio' / 'src',
-              ROOT / 'fw' / 'tb' / 'skmap' / 'tb_py_skmap_module_recipe'):
+              ROOT / 'fw' / 'tb' / 'vhdl' / 'skmap' / 'tb_py_skmap_module_recipe'):
     sys.path.insert(0, str(_path))
 
 import skmap.cli_utils                          # noqa: E402
@@ -37,7 +37,7 @@ def cli_args(extra : list[str]) -> argparse.Namespace:
     options of the two cache files are tested as they are declared)"""
     parser = skmap.cli_utils.parse_args_skmap_cli_main(return_parser=True)
     parser.set_defaults(func=skmap.cli_utils.main)
-    return parser.parse_args(['-f', str(IMAGE_RECIPE), *extra])
+    return parser.parse_args(['--load-cache-file', str(IMAGE_RECIPE), *extra])
 
 
 def load_cache(path : Path) -> RegioCache:

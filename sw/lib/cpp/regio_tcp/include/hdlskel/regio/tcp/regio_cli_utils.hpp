@@ -21,7 +21,7 @@ size_t auto_int(const std::string& s);
 
 struct RegioArgs {
     std::string host = "127.0.0.1";
-    std::string file;      // empty -> not set
+    std::string load_cache_file;   // empty -> not set ("--load-cache-file")
     uint16_t    port = tcp::PORT_DEFAULT;
     bool        debug_print_regio = false;
     std::optional<size_t> mtu;
@@ -31,7 +31,8 @@ struct RegioArgs {
 void add_parser_args(CLI::App& app, RegioArgs& args);
 
 // Build the regio described by `args`.
-//   * "--file <path>"      -> RegioCache loaded from the cache file
+//   * "--load-cache-file <path>" -> RegioCache loaded from the cache file
+//     (primarily a debug feature, it replays a captured register dump)
 //   * otherwise "--host .." -> RegioTcpClient connected to host:port
 // Throws if neither or both are given (mirrors RegioOptions.check()).
 std::shared_ptr<Regio> make_regio_from_args(const RegioArgs& args);

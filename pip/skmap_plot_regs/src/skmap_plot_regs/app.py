@@ -25,7 +25,7 @@ modules can be made, import it with `-I` (a module name or the path of a
 generated .py file), eg:
 
     python3 -m skmap_plot_regs -p 39601 \\
-        -I ../../../fw/tb/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.py \\
+        -I ../../../fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.py \\
         0 temp regs_rw
 
 Run with: python3 -m skmap_plot_regs [options] <addr> <reg> ...

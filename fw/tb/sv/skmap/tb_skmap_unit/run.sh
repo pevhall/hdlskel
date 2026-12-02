@@ -3,6 +3,10 @@
 # (replica of the skmap vhdl tb run.sh: the dependency list is the fixed list
 #  of skmap + raminf system verilog sources, given in compilation order below)
 
+# a failed verilation must stop the run, otherwise the binary of the previous
+# run is executed and reports a pass for sources that did not even compile
+set -eu
+
 cd "$(dirname "$0")" || exit 1
 ROOT=../../../../../
 
@@ -28,6 +32,7 @@ VERILATOR_ARGS="
   $LIB_RAMINF/raminf_reduce_num_tree.sv
   $LIB_RAMINF/raminf_mux_1hot.sv
   $LIB_RAMINF/raminf_rqst_local_decode.sv
+  $LIB_RAMINF/raminf_map_local.sv
   $LIB_RAMINF/raminf_regs_k.sv
   $LIB_RAMINF/raminf_regs_rw.sv
   $LIB_RAMINF/raminf_rply_combine.sv
@@ -36,8 +41,8 @@ VERILATOR_ARGS="
   tb_main.cpp
 "
 
-# DUMP=1 ./run.sh also writes tb_skmap_unit.vcd (viewable with gtkwave)
-if [ "$1" = "dump" ]; then
+# ./run.sh dump also writes tb_skmap_unit.vcd (viewable with gtkwave)
+if [ "${1:-}" = "dump" ]; then
   VERILATOR_ARGS="$VERILATOR_ARGS --trace"
 fi
 

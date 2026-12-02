@@ -1,9 +1,5 @@
 # regio_ui
 
-**WARNING**: this part of the project is still in draft and was mostly
-written by AI. It is supposed to be used for debugging purposes only —
-use at own risk.
-
 A [Textual](https://textual.textualize.io/) TUI that lives
 **between a regio device and regio TCP clients**: it starts its own
 regio TCP *server* (local listeners, for the clients to connect to)
@@ -148,14 +144,14 @@ regio-ui -i 192.168.0.9 -p 0x9AB0 --listen-port 0x9AB1
 
 # backend = a regio cache file (no other server needed); the TUI
 # serves the file's contents to the clients on 0x9AB0
-regio-ui -f cache.skelregio
+regio-ui --load-cache-file cache.skelregio
 ```
 
 | flag | meaning |
 |------|---------|
-| `-f/--file` | serve this regio cache file (`skelregio`) instead of connecting to a TCP server |
-| `-i/--host` | regio TCP server host (default `127.0.0.1`; ignored when `-f` is given) |
-| `-p/--port` | regio TCP server port (default `0x9AB0`; ignored when `-f` is given) |
+| `--load-cache-file` | serve this regio cache file (`skelregio`) instead of connecting to a TCP server — primarily a debug feature: the cache replays a captured register dump, there is no firmware behind it and writes only change the in-memory cache |
+| `-i/--host` | regio TCP server host (default `127.0.0.1`; ignored when `--load-cache-file` is given) |
+| `-p/--port` | regio TCP server port (default `0x9AB0`; ignored when `--load-cache-file` is given) |
 | `--debug-print-regio` | print all regio operations (debug logging) |
 | `--listen-host` | host of the local (client-facing) regio TCP server (default `0.0.0.0`) |
 | `--listen-port` | port of the local (client-facing) regio TCP server (default `0x9AB0`) |

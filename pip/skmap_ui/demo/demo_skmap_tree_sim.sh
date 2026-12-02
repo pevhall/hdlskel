@@ -23,7 +23,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
-TB_DIR="../../../fw/tb/skmap/tb_py_skmap_tree"
+TB_DIR="../../../fw/tb/vhdl/skmap/tb_py_skmap_tree"
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-39600}"   # regio PORT_DEFAULT = 0x9AB0
 REG_MODULE="$TB_DIR/test_skmap_tree_module.py"
@@ -80,6 +80,6 @@ echo "simulation server is up; starting TUI (Ctrl+Q to quit)"
 
 # no exec: the EXIT trap must fire to clean up the simulation
 # find the skmap_ui package next to this directory, no install needed
-export PYTHONPATH="$(cd "$(dirname "$0")/../src" && pwd)${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$(cd "$SCRIPT_DIR/../src" && pwd)${PYTHONPATH:+:$PYTHONPATH}"
 SKMAP_UI_ARGS="${SKMAP_UI_ARGS:-}"
 python3 -m skmap_ui -i "$HOST" -p "$PORT" -I "$REG_MODULE" $SKMAP_UI_ARGS "$@"

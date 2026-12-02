@@ -4336,7 +4336,7 @@ def main() -> None:
     """Console-script entry point: run the TUI on a skmap module.
 
     By default a live regio TCP connection is used (``-i/--host`` /
-    ``-p/--port``).  With ``-f/--file`` the module is built from a
+    ``-p/--port``).  With ``--load-cache-file`` the module is built from a
     skelregi cache file (see ``regio``); with ``--demo`` the built-in
     demo module is used (no device needed).
 
@@ -4362,7 +4362,7 @@ def main() -> None:
         metavar="MODULE|FILE.py",
         help="Import a python module or a generated skmap module .py file "
              "first (registers the module classes; repeatable, needed for "
-             "-f/--file and -i/--host)",
+             "--load-cache-file and -i/--host)",
     )
     parser.add_argument(
         "--smoke",
@@ -4405,8 +4405,8 @@ def main() -> None:
 
     if args.demo:
         print("mode: built-in demo module")
-    elif args.file is not None:
-        print(f"mode: regio cache file {args.file}")
+    elif args.load_cache_file is not None:
+        print(f"mode: regio cache file {args.load_cache_file}")
     else:
         print(f"mode: live regio TCP server {args.host}:{args.port}")
 

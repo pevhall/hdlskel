@@ -709,22 +709,22 @@ def test_serve_cache_file(tmp_path):
 
 
 def test_make_backend_file(tmp_path):
-    """-f: the backend is a RegioCache loaded from the file; a bad
-    file is a fatal error."""
+    """--load-cache-file: the backend is a RegioCache loaded from the file; a
+    bad file is a fatal error."""
     async def run():
         cache_file = tmp_path / "cache.skelregio"
         seed = RegioCache()
         await seed.write(0x10, b"\x01")
         seed.save_to_file(cache_file)
 
-        args = build_parser().parse_args(["-f", str(cache_file)])
+        args = build_parser().parse_args(["--load-cache-file", str(cache_file)])
         backend, desc = await make_backend(args)
         assert isinstance(backend, RegioCache)
         assert desc == str(cache_file)
         assert (await backend.read(0x10, 1)) == b"\x01"
 
         args = build_parser().parse_args(
-            ["-f", str(tmp_path / "missing.skelregio")]
+            ["--load-cache-file", str(tmp_path / "missing.skelregio")]
         )
         try:
             await make_backend(args)

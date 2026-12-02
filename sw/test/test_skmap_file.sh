@@ -4,16 +4,16 @@
 # No simulation is needed: the .skmap files are regio cache dumps, so this is
 # a fast, hermetic check of:
 #   * the regio cache file reader/writer  (hdlskel/regio/cache.hpp)
-#   * -f/--file and --mtu cli options     (mirrors regio/cli_utils.py)
+#   * --load-cache-file and --mtu cli options (mirrors regio/cli_utils.py)
 #   * the whole-tree parse when every module is unknown (-x), see
 #     Module::make_module(..., allow_unkowen)
 #   * the cache file writer               (--read-into-regio-cache-file,
 #     read_cache_tree_write_to_file)
 #
 # The .skmap files were captured from the firmware simulations:
-#   cd fw/tb/skmap/tb_py_skmap_module_recipe && python3 -s ./run.py
+#   cd fw/tb/vhdl/skmap/tb_py_skmap_module_recipe && python3 -s ./run.py
 #   ../sw/build/app/skmap/skmap -m --read-into-regio-cache-file test/data/test_recipe.skmap
-#   cd fw/tb/skmap/tb_py_skmap_tree && python3 -s ./run.py
+#   cd fw/tb/vhdl/skmap/tb_py_skmap_tree && python3 -s ./run.py
 #   ../sw/build/app/skmap/skmap -t -m --read-into-regio-cache-file test/data/test_tree.skmap
 set -euo pipefail
 
@@ -93,17 +93,17 @@ echo "--- regio_op: read from a cache file ---"
 SKMAP="$BUILD/app/skmap/skmap"
 REGIO="$BUILD/app/regio_op/regio_op"
 
-$REGIO -f "$RECIPE" -a 0 -s 16          > "$TMP/head.txt"
+$REGIO --load-cache-file "$RECIPE" -a 0 -s 16 > "$TMP/head.txt"
 check_has "reads the module id 'TBRecip'"  "0x54, 0x42, 0x52, 0x65" "$TMP/head.txt"
 
-$REGIO -f "$RECIPE" -a 0 -s 16 --mtu 4  > "$TMP/head_mtu.txt"
+$REGIO --load-cache-file "$RECIPE" -a 0 -s 16 --mtu 4 > "$TMP/head_mtu.txt"
 check "same bytes with --mtu 4" diff -q "$TMP/head.txt" "$TMP/head_mtu.txt"
 
-$REGIO -f "$TREE" -a 0x1000 -s 28 --rd-file "$TMP/kid.bin" > /dev/null
+$REGIO --load-cache-file "$TREE" -a 0x1000 -s 28 --rd-file "$TMP/kid.bin" > /dev/null
 check_has "--rd-file dumps the kid head" "TBTrMod" "$TMP/kid.bin"
 
 echo "--- skmap: recipe module reg map ---"
-$SKMAP -f "$RECIPE" -m -s               > "$TMP/recipe.txt"
+$SKMAP --load-cache-file "$RECIPE" -m -s > "$TMP/recipe.txt"
 check_has "reg map printed"             "TBRecip"                   "$TMP/recipe.txt"
 check_has "k reg value"                 "RO_LEN"                    "$TMP/recipe.txt"
 check_has "external mem rows"           "Mem size:"                 "$TMP/recipe.txt"
@@ -130,7 +130,7 @@ check_has "failing check in assert table" "RW_LEN"                  "$TMP/recipe
 check_has_f "failing check shows its expression" "((v % 2) == 0) 3"  "$TMP/recipe.txt"
 
 echo "--- skmap: whole tree ---"
-$SKMAP -f "$TREE" -t                    > "$TMP/tree.txt"
+$SKMAP --load-cache-file "$TREE" -t > "$TMP/tree.txt"
 lines=$(grep -ac "test_skmap_tree_module" "$TMP/tree.txt" || true)
 if [ "$lines" -eq 30 ]; then
     echo "PASS: tree traversed all 30 modules"
@@ -141,12 +141,12 @@ fi
 check_has "tree uses box drawing"       "┗" "$TMP/tree.txt"
 
 echo "--- skmap: cache file round trip ---"
-$SKMAP -f "$TREE"   -t --read-into-regio-cache-file "$TMP/tree_out.skmap" > /dev/null
-$SKMAP -f "$TMP/tree_out.skmap" -t              > "$TMP/tree2.txt"
+$SKMAP --load-cache-file "$TREE" -t --read-into-regio-cache-file "$TMP/tree_out.skmap" > /dev/null
+$SKMAP --load-cache-file "$TMP/tree_out.skmap" -t > "$TMP/tree2.txt"
 check "written file re-reads identically" diff -q "$TMP/tree.txt" "$TMP/tree2.txt"
 
-$SKMAP -f "$RECIPE" -m -s --read-into-regio-cache-file "$TMP/recipe_out.skmap" > /dev/null
-$SKMAP -f "$TMP/recipe_out.skmap" -m -s              > "$TMP/recipe2.txt"
+$SKMAP --load-cache-file "$RECIPE" -m -s --read-into-regio-cache-file "$TMP/recipe_out.skmap" > /dev/null
+$SKMAP --load-cache-file "$TMP/recipe_out.skmap" -m -s > "$TMP/recipe2.txt"
 check "recipe written file re-reads identically" diff -q "$TMP/recipe.txt" "$TMP/recipe2.txt"
 
 echo "--- skmap: unknown modules ---"
@@ -161,14 +161,14 @@ assert data.count(b'TBTrMod\x00') == 30, data.count(b'TBTrMod\x00')
 open(sys.argv[2], 'wb').write(data.replace(b'TBTrMod\x00', b'TBTuMod\x00'))
 PY
 
-if $SKMAP -f "$TMP/unknown_tree.skmap" -t > "$TMP/unk_nox.txt" 2>&1; then
+if $SKMAP --load-cache-file "$TMP/unknown_tree.skmap" -t > "$TMP/unk_nox.txt" 2>&1; then
     echo "FAIL: expected an error for unknown modules without -x"
     fails=$((fails+1))
 else
     echo "PASS: unknown modules rejected without -x"
 fi
 
-$SKMAP -f "$TMP/unknown_tree.skmap" -t -x  > "$TMP/unk_x.txt" 2>/dev/null
+$SKMAP --load-cache-file "$TMP/unknown_tree.skmap" -t -x > "$TMP/unk_x.txt" 2>/dev/null
 # Unknown modules print as "Unkowen" (same name python uses)
 unk=$(grep -acE "Unkowen \{" "$TMP/unk_x.txt" || true)
 if [ "$unk" -eq 30 ]; then
@@ -179,7 +179,7 @@ else
 fi
 
 # Every unknown module still gets a generic register map.
-$SKMAP -f "$TMP/unknown_tree.skmap" -x -m  > "$TMP/unk_map.txt" 2>/dev/null
+$SKMAP --load-cache-file "$TMP/unknown_tree.skmap" -x -m > "$TMP/unk_map.txt" 2>/dev/null
 check_has "unknown module reg map" "UNKOWN_VAR_0" "$TMP/unk_map.txt"
 check_has "unknown module reg map" "UNKOWN_K_0" "$TMP/unk_map.txt"
 
@@ -188,8 +188,8 @@ echo "--- skmap: clearing read clear registers ---"
 # -c writes zeros to every `read clear` register. The cleared tree must
 # re-read with the rc registers at zero and the other registers untouched
 # (this is the write cache -> regio -> file path).
-$SKMAP -f "$RECIPE" -c --read-into-regio-cache-file "$TMP/cleared.skmap"     > /dev/null 2>&1
-$SKMAP -f "$TMP/cleared.skmap" -m                  > "$TMP/cleared.txt"
+$SKMAP --load-cache-file "$RECIPE" -c --read-into-regio-cache-file "$TMP/cleared.skmap" > /dev/null 2>&1
+$SKMAP --load-cache-file "$TMP/cleared.skmap" -m > "$TMP/cleared.txt"
 check_has "rc flags cleared"             "flags.*0b00000000" "$TMP/cleared.txt"
 check_has "rc vector cleared"            "regs_rc.*\[ 0, 0, 0 \]" "$TMP/cleared.txt"
 check_has "constants untouched by clear" "RO_LEN.*3" "$TMP/cleared.txt"
@@ -209,8 +209,8 @@ check_has "flags value type like python"     "b21" "$TMP/recipe.txt"
 echo
 echo "--- skmap: -v logging ---"
 # Mirrors python's `--verbose` levels: warnings by default, info with -v.
-$SKMAP -f "$RECIPE" -m                             > "$TMP/quiet.txt" 2>&1
-$SKMAP -f "$RECIPE" -m -vv                         > "$TMP/vv.txt" 2>&1
+$SKMAP --load-cache-file "$RECIPE" -m > "$TMP/quiet.txt" 2>&1
+$SKMAP --load-cache-file "$RECIPE" -m -vv > "$TMP/vv.txt" 2>&1
 check_absent "no info logging without -v" "Creating module" "$TMP/quiet.txt"
 check_has    "info logging with -vv"      "Creating module" "$TMP/vv.txt"
 
@@ -225,7 +225,7 @@ echo
 echo "--- error handling ---"
 # A read of an address that was never captured must fail cleanly (exit 1,
 # not an uncaught exception).
-if $SKMAP -f "$RECIPE" -a 0x8000 -m > "$TMP/bad.txt" 2>&1; then
+if $SKMAP --load-cache-file "$RECIPE" -a 0x8000 -m > "$TMP/bad.txt" 2>&1; then
     echo "FAIL: expected an error for an unmapped address"
     fails=$((fails+1))
 elif grep -aq -- "Error:" "$TMP/bad.txt"; then

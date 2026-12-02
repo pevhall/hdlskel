@@ -8,4 +8,9 @@
 #   hdldepends hdldepends.toml --top-entity=... --top-vhdl-lib=hdlskel -o compile-order-paths f.txt
 # a top selected by FILE (top_file / --top-file) needs nothing, the file is already in the project.
 
-vhdl_files_glob = { 'hdlskel' = [ './fw/lib/vhdl/*.vhd', './fw/lib/vhdl/*/*.vhd', './fw/tb/*/*/*.vhd', ] }
+# './fw/tb/vhdl/**/*.vhd' : the test benches, one directory per test bench under
+#                           fw/tb/vhdl/<group>/<tb>. The test benches are split
+#                           by language (fw/tb/vhdl, fw/tb/sv), and the system
+#                           verilog files are not part of this library: the test
+#                           benches under fw/tb/sv list their file list explicitly.
+vhdl_files_glob = { 'hdlskel' = [ './fw/lib/vhdl/*.vhd', './fw/lib/vhdl/*/*.vhd', './fw/tb/vhdl/**/*.vhd', ] }

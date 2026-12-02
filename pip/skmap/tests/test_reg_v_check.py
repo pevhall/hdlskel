@@ -28,7 +28,7 @@ from skmap.code_generator_parse_resolvable import (               # noqa: E402
     resolvable_print_source, resolvable_to_int, NotInvertibleError,
 )
 
-RECIPE = ROOT / 'fw' / 'tb' / 'skmap' / 'tb_py_skmap_module_recipe' / 'recipe_test_bench_module.toml'
+RECIPE = ROOT / 'fw' / 'tb' / 'vhdl' / 'skmap' / 'tb_py_skmap_module_recipe' / 'recipe_test_bench_module.toml'
 
 EVEN_U = ValueCheck(lambda v: (v % 2) == 0, '(v % 2) == 0')
 

@@ -2,15 +2,15 @@
 //
 // Single regio operation: optionally write (from an int, a hex string or a
 // file) then optionally read back (to stdout and/or a file). The regio is
-// either a TCP client or a cache file, selected with -i/--host or -f/--file
-// (see hdlskel/regio/tcp/regio_cli_utils.hpp).
+// either a TCP client or a cache file, selected with -i/--host or
+// --load-cache-file (see hdlskel/regio/tcp/regio_cli_utils.hpp).
 //
 // Examples:
 //   regio_op -a 0x4000 -s 16
 //   regio_op -a 0x4000 --wr-int 0x1234
 //   regio_op -a 0x4000 --wr-bytes DEADBEEF -s 4
 //   regio_op -a 0x40 -s 32 --rd-file out.bin
-//   regio_op -f cache.skmap -a 0 -s 8
+//   regio_op --load-cache-file cache.skmap -a 0 -s 8
 //   regio_op -a 0 -s 4096 --mtu 64
 
 #include "hdlskel/regio/cache.hpp"

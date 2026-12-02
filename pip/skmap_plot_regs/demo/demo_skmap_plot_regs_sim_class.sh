@@ -34,7 +34,7 @@ SKMAP_UI_SRC_DIR="$SCRIPT_DIR/../../skmap_ui/src"   # skmap_ui TUI (foreground)
 REGIO_SRC_DIR="$SCRIPT_DIR/../../regio/src"   # regio_proxy_headless.py lives in the regio project
 cd "$SCRIPT_DIR"
 
-TB_DIR="../../../fw/tb/skmap/tb_py_skmap_module_recipe"
+TB_DIR="../../../fw/tb/vhdl/skmap/tb_py_skmap_module_recipe"
 REG_MODULE="$TB_DIR/recipe_test_bench_module.py"
 HOST="${HOST:-127.0.0.1}"
 SIM_PORT="${SIM_PORT:-39600}"     # regio PORT_DEFAULT = 0x9AB0

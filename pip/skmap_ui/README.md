@@ -477,13 +477,13 @@ The CLI can build the top module from a **skelregi cache file** (via the
 `regio` package) or a **live TCP regio**:
 
 ```bash
-skmap-ui -f tree.skmap -I test_skmap_tree_module.py       # cache file
+skmap-ui --load-cache-file tree.skmap -I test_skmap_tree_module.py   # cache file
 skmap-ui -i <host> -p <port> -a 0x40000000 -I module.py  # live TCP
 ```
 
 | flag | meaning |
 |------|---------|
-| `-f/--file` | build the module from a skelregi cache file (writes are applied to the in-memory cache) |
+| `--load-cache-file` | build the module from a skelregi cache file (writes are applied to the in-memory cache) — primarily a debug feature: the cache replays a captured register dump, there is no firmware behind it |
 | `-i/--host`, `-p/--port` | connect to a live regio over TCP |
 | `-a/--addr` | module regio address (default `0`, decimal or `0x`-prefixed) |
 | `-I/--import` | python module name **or** generated skmap module `.py` path to import first (its `skmap.register_Module` calls make the head IDs known); repeatable; replaces the old `-m/--module-file` |
@@ -506,10 +506,11 @@ scripts run this TUI and the plot side by side on a simulated module.
 
 ### Example: `demo/demo_skmap_tree_file.sh`
 
-`demo/` contains symlinks `tree.skmap` (the regio cache the
-tree testbench writes) and `test_skmap_tree_module.py` into a generated
-`tb/` directory; the script runs the TUI against the cache file (build
-`fw/tb/skmap/tb_py_skmap_tree` once first):
+`demo/` contains symlinks `tree.skmap` (the tracked regio image captured
+from the tree test bench, `test/data/test_tree.skmap`) and
+`test_skmap_tree_module.py` (the module driver generated for the same
+recipe); the script runs the TUI against the cache file, no simulation and
+no VHDL simulator needed:
 
 ```bash
 cd demo
@@ -517,10 +518,13 @@ bash demo_skmap_tree_file.sh            # interactive TUI on the tree.skmap cach
 bash demo_skmap_tree_file.sh --smoke    # headless: prints e.g. "smoke OK: ... worst=passed asserts=0"
 ```
 
+The image is a snapshot; re-capture it (and the recipe one) with
+`bash test/data/generate_test_skmap_files.sh` when a recipe changes.
+
 ### Example: live simulation (`demo/demo_skmap_tree_sim.sh`)
 
 The script starts the cocotb testbench
-(`fw/tb/skmap/tb_py_skmap_tree/run.py -s`), which simulates the module
+(`fw/tb/vhdl/skmap/tb_py_skmap_tree/run.py -s`), which simulates the module
 with nvc and serves it over regio TCP, waits until the server port
 accepts connections, then runs the TUI against the live server:
 
@@ -529,9 +533,12 @@ cd demo
 bash demo_skmap_tree_sim.sh     # Ctrl+Q quits and kills the simulation
 ```
 
-`demo/demo_skmap_recipe_sim.sh` is the same for the recipe testbench
-(`fw/tb/skmap/tb_py_skmap_module_recipe`, the module with the `v_check` /
-`v_convert` registers).
+`demo/demo_skmap_recipe_vhdl_sim.sh` is the same for the recipe testbench
+(`fw/tb/vhdl/skmap/tb_py_skmap_module_recipe`, the module with the `v_check` /
+`v_convert` registers, simulated with nvc).
+`demo/demo_skmap_recipe_sv_sim.sh` is the same demo against the SystemVerilog
+twin of that testbench (`fw/tb/sv/skmap/tb_py_skmap_module_recipe`, Verilator
++ cocotb, no VHDL simulator needed).
 
 Every trigger / edit then does real regio I/O against the simulation.
 The server location can be overridden with `HOST` / `PORT` env vars; both
@@ -542,7 +549,8 @@ how they run headless:
 
 ```bash
 bash demo_skmap_tree_sim.sh --smoke
-SKMAP_UI_ARGS="--smoke" bash demo_skmap_recipe_sim.sh
+SKMAP_UI_ARGS="--smoke" bash demo_skmap_recipe_vhdl_sim.sh
+SKMAP_UI_ARGS="--smoke" bash demo_skmap_recipe_sv_sim.sh
 ```
 Module build and TUI run happen in a single asyncio loop
 (`App.run_async()`), so the regio TCP connection created while building

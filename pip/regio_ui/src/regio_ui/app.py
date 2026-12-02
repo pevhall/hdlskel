@@ -7,8 +7,8 @@ TCP clients: it starts its own regio TCP *server*
 (``--listen-host`` / ``--listen-port``, default
 ``0.0.0.0:0x9AB0``) for the clients and forwards every operation to
 the backend — either a regio TCP server on another host/port
-(``-i/--host`` / ``-p/--port``) or a regio cache file (``-f/--file``;
-the backend options are shared with the regio CLI, see
+(``-i/--host`` / ``-p/--port``) or a regio cache file
+(``--load-cache-file``; the backend options are shared with the regio CLI, see
 ``regio.cli_utils``).  Every operation a local client sends is
 **logged** and **forwarded** (responses relayed back); the user can
 also send operations from the form, which go through the same
@@ -61,7 +61,7 @@ Layout::
 Run the TUI::
 
     regio-ui -i <host> -p <port> [--listen-port N]   # via a TCP server
-    regio-ui -f <cache.skelregio> [--listen-port N]  # via a cache file
+    regio-ui --load-cache-file <cache.skelregio> [--listen-port N]  # via a cache file
     python -m regio_ui
 """
 
@@ -275,7 +275,7 @@ class RegioUiApp(App):
 
 def build_parser() -> argparse.ArgumentParser:
     """The regio_ui CLI: the shared regio backend options (from
-    ``regio.cli_utils``: ``-i/--host``, ``-f/--file``, ``-p/--port``,
+    ``regio.cli_utils``: ``-i/--host``, ``--load-cache-file``, ``-p/--port``,
     ``--debug-print-regio``) plus the local-listen / display options."""
     parser = argparse.ArgumentParser(
         prog="regio-ui",
@@ -323,7 +323,7 @@ async def make_backend(
 ) -> tuple[Regio, str]:
     """Create the backend regio device from the parsed CLI args (via
     ``regio.cli_utils``): a regio TCP server (``-i``/``-p``) or a
-    regio cache file (``-f``).
+    regio cache file (``--load-cache-file``).
 
     Returns ``(backend, description)``.  A TCP server that is not
     reachable *yet* is not an error — the backend is returned
@@ -333,9 +333,9 @@ async def make_backend(
     try:
         backend = await cli_utils.make_regio_from_args(args)
     except (OSError, asyncio.TimeoutError, ValueError) as err:
-        if args.file is not None:
+        if args.load_cache_file is not None:
             raise SystemExit(
-                f"regio-ui: cannot load cache file {args.file}: {err}"
+                f"regio-ui: cannot load cache file {args.load_cache_file}: {err}"
             )
         logging.warning(
             "regio-ui: cannot connect to upstream %s:%s: %s (will keep "
@@ -344,8 +344,8 @@ async def make_backend(
         backend = RegioTcpClient(host=args.host, port=args.port)
         if args.debug_print_regio:
             backend.log_regio = True
-    if args.file is not None:
-        return backend, str(args.file)
+    if args.load_cache_file is not None:
+        return backend, str(args.load_cache_file)
     return backend, f"{args.host}:{args.port}"
 
 

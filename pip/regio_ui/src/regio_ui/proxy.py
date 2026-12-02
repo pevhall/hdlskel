@@ -9,7 +9,7 @@ back.  The backend is created with ``regio.cli_utils``:
 
 * a regio TCP server on another host/port (``-i/--host``, ``-p/--port``)
   — a ``regio.tcp_client.RegioTcpClient`` connection, **or**
-* a regio cache file (``-f/--file``) — a ``regio.cache.RegioCache``
+* a regio cache file (``--load-cache-file``) — a ``regio.cache.RegioCache``
   loaded from a ``skelregio`` file (no other server needed).
 
 Every operation — received from a local client *or* sent by the user

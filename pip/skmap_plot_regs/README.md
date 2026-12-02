@@ -81,7 +81,7 @@ plot samples on it.
 ## Demos (`demo/`)
 
 Both scripts start the cocotb recipe testbench
-(`fw/tb/skmap/tb_py_skmap_module_recipe`, build it once first), a
+(`fw/tb/vhdl/skmap/tb_py_skmap_module_recipe`, build it once first), a
 headless `regio_ui` proxy (`pip/regio/src/regio_proxy_headless.py`,
 the simulation's regio server takes only one client), the plot of
 `temp` and every lane of `regs_rw`, and the `skmap_ui` TUI in the

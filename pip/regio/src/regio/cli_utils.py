@@ -18,10 +18,16 @@ def add_parser_args(parser : argparse.ArgumentParser):
         help="Connect to SKMap TCP Regio server"
     )
 
+    # no short form and not a bare `--file`: the option is specific (it loads
+    # a regio cache file) and it is primarily a debug feature, see the help
     parser.add_argument(
-        "-f", "--file",
+        "--load-cache-file",
         type=Path,
-        help="Take inputs from SKMap cached file"
+        help="Take inputs from a SKMap regio cache file (.skelregio) instead of "
+             "connecting to a TCP server. Primarily a debug feature: the cache "
+             "replays a captured register dump (written with skmap "
+             "--read-into-regio-cache-file), there is no firmware behind it and "
+             "writes only update the in-memory cache"
     )
 
     # --- Normal arguments ---
@@ -47,8 +53,8 @@ def add_parser_args(parser : argparse.ArgumentParser):
 async def make_regio_from_args(args) -> Regio:
     regio_options = RegioOptions()
 
-    if args.file is not None:
-        regio_options.load_cache_file = args.file
+    if args.load_cache_file is not None:
+        regio_options.load_cache_file = args.load_cache_file
     elif args.host is not None:
         regio_options.tcp_host = args.host
         if args.port is not None:

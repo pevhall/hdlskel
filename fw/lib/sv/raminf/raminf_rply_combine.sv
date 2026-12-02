@@ -9,8 +9,12 @@
 // itself is routed (vld <-> en at the flat lsb is equivalent, the combined vld
 // is taken from the select reduction of the mux as in the VHDL).
 //
-// The VHDL generic WRKR_VEC_LATENCY (integer_vector, NULL = pass through) is
-// mapped to the parameters WRKR_VEC_LATENCY_EN and WRKR_VEC_LATENCY.
+// The VHDL generic WRKR_VEC_LATENCY (integer_vector, one reply latency per
+// worker, NULL = pass through) is mapped to the parameters
+// WRKR_VEC_LATENCY_EN and WRKR_VEC_LATENCY_FLAT: one 8 bit field per worker,
+// worker ii latency at WRKR_VEC_LATENCY_FLAT[ii*8 +: 8] (the convention of
+// this library: the integer_vector generics of the VHDL travel as flat packed
+// parameters).
 
 `default_nettype none
 
@@ -20,7 +24,7 @@ module raminf_rply_combine
   parameter int unsigned WRKR_LEN      = 2,
   parameter int unsigned LATENCY       = 1,
   parameter bit          WRKR_VEC_LATENCY_EN = 0,
-  parameter int unsigned WRKR_VEC_LATENCY [0:(WRKR_LEN > 1 ? WRKR_LEN-1 : 0)] = '{default: 0}
+  parameter logic [(WRKR_LEN > 0 ? WRKR_LEN : 1)*8-1:0] WRKR_VEC_LATENCY_FLAT = '0
 ) (
   input  logic clk_i,
   input  logic ce_i,
@@ -36,9 +40,26 @@ module raminf_rply_combine
   initial begin
     if ((WRKR_LEN > 1) && (LATENCY < 1))
       $fatal(1, "raminf_rply_combine: misconfigured (WRKR_LEN = %0d requires LATENCY >= 1)", WRKR_LEN);
-    if (0)
-      $fatal(1, "raminf_rply_combine: misconfigured WRKR_VEC_LATENCY");
   end
+
+  // replica of the VHDL generic WRKR_VEC_LATENCY(ii)
+  function automatic int unsigned priv_wrkr_latency(input int unsigned idx);
+    return int'(WRKR_VEC_LATENCY_FLAT[idx*8 +: 8]);
+  endfunction
+
+  // replica of the maximum the VHDL takes over WRKR_VEC_LATENCY (an
+  // elaboration time constant: it feeds the DELAY parameters of the delays)
+  function automatic int unsigned priv_max_latency();
+    int unsigned m = 0;
+    for (int ii = 0; ii < int'(WRKR_LEN); ii++) begin
+      if (priv_wrkr_latency(ii) > m) m = priv_wrkr_latency(ii);
+    end
+    return m;
+  endfunction
+  localparam int unsigned MAX_LATENCY = priv_max_latency();
+
+  // the delays below align the workers to the maximum worker latency, the
+  // mux adds its own LATENCY on top (as in the VHDL)
 
   raminf_rply_t matched_wrkr_rply [0:WRKR_LEN-1];
 
@@ -47,12 +68,8 @@ module raminf_rply_combine
       for (int idx = 0; idx < int'(WRKR_LEN); idx++) matched_wrkr_rply[idx] = wrkr_rply_i[idx];
     end
   end else begin : g_matched_delay
-    int unsigned max_latency = 0;
-    initial begin
-      for (int ii = 0; ii < int'(WRKR_LEN); ii++) if (WRKR_VEC_LATENCY[ii] > max_latency) max_latency = WRKR_VEC_LATENCY[ii];
-    end
     for (genvar ii = 0; ii < int'(WRKR_LEN); ii++) begin : gl_delay
-      localparam int unsigned DELAY = int'(max_latency) - int'(WRKR_VEC_LATENCY[ii]);
+      localparam int unsigned DELAY = MAX_LATENCY - priv_wrkr_latency(ii);
       logic [FLAT_W-1:0] wrkr_rply_flat;
       logic [FLAT_W-1:0] matched_wrkr_rply_flat;
       assign wrkr_rply_flat = FLAT_W'(wrkr_rply_i[ii]);

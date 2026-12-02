@@ -1,0 +1,384 @@
+# HDLSkel — guide for coding agents
+
+Read this before changing anything. It describes the layout, the conventions that
+are *load bearing* (breaking them breaks firmware, generated code or another
+language's runtime), and the commands that actually run here.
+
+## 1. What the project is
+
+HDLSkel describes a firmware register map **once, in software**, and generates
+everything around it: the VHDL register module that goes into the design, plus
+matching **Python** and **C++** drivers. Software reaches firmware through
+**regio**, a tiny register-I/O protocol (byte read/write at 32-bit addresses)
+over TCP or through a cache file — so the *same* driver code runs against a
+simulator, a board, or a captured file.
+
+Two layers, both named in the code:
+
+| layer | what it is | firmware | python | c++ |
+|-------|------------|----------|--------|-----|
+| **regio** | raw byte read/write at an address, TCP protocol + cache file | `ramface` request/reply interface | `pip/regio` | `sw/lib/cpp/regio{,_tcp}` |
+| **skmap** | typed register map on top of regio: modules, registers, flags, external memories, asserts, tree of modules | `fw/lib/vhdl/skmap` | `pip/skmap` | `sw/lib/cpp/skmap` |
+
+`skmap` is the versioned part of the format (`skmap v1.1.3` today, see §5).
+
+## 2. Repository map
+
+```
+fw/                       firmware (hardware side)
+  lib/vhdl/               VHDL library, all in the `hdlskel` VHDL library
+    pkg/                  basic_pkg, vec_pkg, misc_pkg  (generic helpers)
+    ramface/              the RAM-interface protocol: rqst/rply records, regs_k,
+                          regs_rw, map_local, rqst/rply adapters, rply_combine,
+                          axi4_ramface_ctrler (AXI4 → ramface bridge)
+    axi4/axi4_pkg.vhd     AXI4 record types
+    skmap/                skmap_pkg (module head layout), skmap_module (the
+                          generated-register-map entity), skmap_map_acc, ipkgs
+  lib/sv/                 SystemVerilog port: raminf/* (ramface port) and
+                          skmap/skmap_unit.sv (skmap_module replica) — §9
+  tb/vhdl/                VHDL test benches, grouped by language: ramface/,
+                          axi4/ and skmap/. The python driven cocotb ones are
+                          under skmap/: tb_py_skmap_module_recipe (the recipe
+                          every tool demo uses), tb_py_skmap_tree (module tree),
+                          tb_py_skmap_module_basic, tb_skmap_*
+  tb/sv/                  SystemVerilog test benches (Verilator): the c++
+                          driven ones are tb_cpp_skmap_tree (module tree),
+                          tb_cpp_skmap_recipe (recipe), tb_skmap_unit,
+                          tb_raminf_regs; tb_py_skmap_module_recipe is driven
+                          by cocotb and runs the python test of the vhdl twin
+                          (§9). The `tb_py_` prefix always means "run by the
+                          python/cocotb test of the vhdl twin"
+  pip/tbskel/             `tbskel`: cocotb RamfaceCtrl driver (not pip-installed,
+                          reached through the tb symlinks / PYTHONPATH)
+
+pip/                      python packages (each: src/<pkg>/, tests/, pyproject.toml)
+  regio/                  Regio ABC (+ async read/write, MTU chunking), async TCP
+                          client, TCP servers (single / multi), RegioCache file,
+                          shared CLI args (cli_utils). Scripts: regio_op.py,
+                          regio_proxy_headless.py
+  skmap/                  the core: Head, Module, Reg/RegVec/RegFlags/RFlag,
+                          ExternalMem, Acc/Ass/ValueKind/ValueType, regio re-export,
+                          recipe parser + **6 code generators**, rich tables,
+                          library logging, cli_utils (the `skmap` CLI behaviour)
+                          Scripts in pip/skmap/src/: generate_py.py,
+                          generate_vhdl.py, generate_sv.py, generate_cpp.py,
+                          generate_version_hpp.py, generate_all_hpp.py, check_recipe.py
+  skmap_ui/               Textual TUI over a real skmap tree (register map, module
+                          tree, assert log, embedded regio tab). `skmap-ui`, demo/
+  regio_ui/               Textual TUI that proxies/taps a regio device and logs
+                          every operation; embeddable (RegioUiView / RegioTap)
+  skmap_plot_regs/        pyqtgraph register-vs-time plot (CLI + SkmapPlotRegs class)
+
+sw/                       c++ side
+  lib/cpp/regio/          regio.hpp + cache.hpp (byte device interface, cache file)
+  lib/cpp/regio_tcp/      TCP client + shared CLI args (mirrors regio/cli_utils.py)
+  lib/cpp/skmap/          module.hpp, reg.hpp, external_mem.hpp, head.hpp,
+                          basic_types.hpp, recipe_functions.hpp, log.hpp, version.hpp
+  lib/cpp/skmap_autogen_test/  generated c++ modules of the two test recipes
+  app/skmap/              CLI: map / tree / asserts / clear / cache-file I/O
+  app/regio_op/           CLI: single raw regio read/write
+  test/                   meson + cmake tests (test_skmap_check.cpp, test_skmap_file.sh,
+                          *_sim.sh test-bench scripts)
+  subprojects/            fetched CLI11 and tabulate (gitignored; the .wrap
+                          files that fetch them are tracked)
+
+test/data/                captured regio cache images (test_recipe.skmap,
+                          test_tree.skmap) + generate_test_skmap_files.sh
+build/, nvc/, sw/build/   build output, gitignored
+```
+
+## 3. The flow, end to end
+
+1. **Recipe** — a `.toml` file describes one module: `ipkg` constants, `k`
+   (hardware-constant registers), `var` (variable registers, with `acc`, `flags`,
+   `ass`, `v_check` / `v_convert_wr` / `v_convert_rd` / `v_type` / `fw_init`),
+   `mem` (external memories), and `SKMAP_ID` / version.
+   Reference recipe: `fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml`
+   (it is commented like documentation — read it before touching generators).
+   A tree example: `fw/tb/vhdl/skmap/tb_py_skmap_tree/test_skmap_tree_module.toml`.
+2. **Generation** (`skmap.generate_vhdl_module` / `generate_sv_module` /
+   `generate_py_module` / `generate_cpp_module`, or the scripts in `pip/skmap/src/`) emits, from that one
+   recipe:
+   - the VHDL entity (`recipe_test_bench_module.vhd`) instantiated in the design,
+     generics for every `k` register and `ipkg` value,
+   - the SystemVerilog module (`..._module.sv`, twin of the VHDL entity with
+     flat `logic` vectors and `ADDR_BYTES_*` address localparams, see §9),
+   - the Python driver class (`..._module.py`, subclass of `skmap.Module`,
+     registered with `skmap.register_Module`),
+   - the C++ header/source pair under `include/hdlskel/skmap/autogen*/`.
+   All three carry a **recipe checksum** in the module head; software refuses a
+   module whose head does not match its generated class (id, version, checksum).
+3. **Firmware** presents the map through a **ramface** port; `skmap_module`
+   decodes `BASE_ADDR`, answers its own bank, forwards external-memory accesses
+   to local ramface ports, and combines replies with a **fixed latency** computed
+   from `skmap_module_ipkg.get_RAMFACE_LATENCY` — never hardcode a latency, ask
+   the package.
+4. **Runtime**: software builds the tree with
+   `module = await skmap.make_module(regio, addr)` + `await module.make_tree()`;
+   each module head is looked up by id in the registry of imported/generated
+   classes. The regio device is either a TCP server (a cocotb testbench runs
+   `regio.tcp_server_single` over its ramface driver in `tbskel`) or a
+   `RegioCache` file — which is why `skmap-ui` can browse a captured run.
+
+## 4. Conventions that are load bearing
+
+**Generated files must never be hand-edited.** They say so in the banner
+(`NOTE: this file is autogenerated`). Edit the `.toml` recipe and regenerate;
+`run.py` of the test benches regenerates on every run. If you hand-edit
+generated VHDL/py/hpp, the next run silently throws the change away.
+
+**`*_cached` vs non-cached is a hard API line.**
+`read_uint_cached()` / `write_uint_cached()` etc. only touch the module's shadow
+cache and are **synchronous**; the non-cached `await reg.read_uint()` /
+`write_uint()` do real device I/O and update the cache as a side effect. Never
+call a cached function where a device access is intended (or vice versa) — the
+tools rely on the difference (`skmap_ui` only uses non-cached I/O; assert checks
+use the cached values).
+
+**Python, C++ and VHDL must behave identically.** The recipe expression
+language (`{...}` equations and the `$cdiv` / `$clog2` / `$round` / `$ceil` /
+`$floor` / `$float` built-ins), the recipe checksum, the module head layout, the
+`sint` sign-extension rules and the `v_check` / `v_convert_*` semantics all have
+three implementations:
+`pip/skmap/src/skmap/recipe_functions.py` ↔
+`sw/lib/cpp/skmap/include/hdlskel/skmap/recipe_functions.hpp` ↔ the VHDL the
+generators emit; expressions are parsed once by
+`code_generator_parse_resolvable.py` / `code_generator_parse_recipe.py` and
+rendered per target. A semantic change is only done when all three changed and
+the parity tests pass.
+
+**SystemVerilog: flat packed arrays on every signal that is not mapped in a
+memory component.** Ports and inter-module signals are a single packed vector
+(`REGS_LEN*REGS_DATA_W-1:0`, element ii at bit `ii*REGS_DATA_W`), never an
+unpacked array `[0:LEN-1]`: unpacked ports make the Verilator/C++ testbench API
+awkward and add pointless flatten loops. Unpacked arrays stay where the storage
+itself is a memory (the `regs` / `rom` arrays inside `raminf_regs_rw` /
+`raminf_regs_k`). So e.g. the `skmap_unit` var-register ports are
+`regs_var_wr_data_o [REGS_VAR_LEN*32-1:0]`,
+`regs_var_wr_wren_o [REGS_VAR_LEN*REGS_WREN_W-1:0]` (byte strobe bb at bit bb)
+and `regs_var_rd_data_i [REGS_VAR_LEN*32-1:0]`, and the generated modules drive
+their flat `regs_var_*_flat` images into them directly. The exceptions are the
+vectors that are mapped in a memory component: the `vec_raminf_external_mem_*`
+vectors of `skmap_unit` and the generated module keep the unpacked struct-array
+form (the image of the VHDL `vec_ramface_rqst_t`), the vector *value* register
+ports of the generated module are typed 2d packed
+(`[LEN-1:0][W-1:0]`, the twin of the vhdl `vec_signed_t(0 to LEN-1)(W-1 downto
+0)`: same contiguous layout, lane 0 at the lsb, but the lane is visible in the
+type and indexed `port[ee]`; flag group / trigger / clear ports stay flat bit
+vectors), and the recipe's `ipkg`
+values are module `parameter int`s so the register type expressions of the
+recipe (`s{$cdiv(INT_33,5)}`) resolve inside the module.
+
+**Everything VHDL lives in the `hdlskel` library, not `work`.** See
+`hdldepends.toml` and `vhdl_ls.toml` at the root: the design refers to its own
+files as `work.*`, which is the simulator's *current* library, so a top named by
+entity must also name the library
+(`analyse(config_files='hdldepends.toml', top_entity=..., top_lib='hdlskel')`,
+`hdldepends ... --top-vhdl-lib=hdlskel`) and the simulator has to run with
+`--work=hdlskel` / `work='hdlskel'` in `HdlWorkflow`. Left at the `nvc` default
+an old `work/` directory in a build dir elaborates stale code **with no error**.
+
+**VHDL style**: ports `_i` / `_o` suffixed (the generators' `port_name()` enforces
+it), generics and constants `UPPERCASE`, types `lower`, package-private packages
+named `*_ipkg` holding deferred constants and helper functions, architecture
+names `rtl` for synthesis and `sim` for test benches. Records (`ramface_rqst_t`,
+`ramface_rply_t`, `axi4_m2s_t`) carry constrained vectors as index attributes, so
+entity ports are written `ramface_rqst_t(addr(ADDR_W-1 downto 0), ...)`.
+
+**Test benches symlink the Python packages** (`skmap -> ../../../pip/skmap/src/skmap`,
+same for `regio`, `tbskel`) so the simulator's cocotb python finds them without an
+install. Keep the symlinks; do not replace them with copies, or a test bench will
+import a stale library.
+
+**Typos are part of the public API.** `allow_unkowen`, `ModuleUnkowen`,
+`BultiInOperation`, `Recipe._caculate_checksum`, `ass` (assert) … are referenced
+by generated code, the C++ port and the tests. Grep **both spellings** before
+"fixing" one, and do not rename casually; if you must, regenerate everything.
+
+**Long explanatory comments are wanted.** The repo's style is heavy, prose-like
+commenting (see the recipe toml, `test/data/generate_test_skmap_files.sh`,
+`sw/test/test_skmap_file.sh`, `skmap_ui`'s README): comments explain *why* and
+what breaks otherwise, not what the line does. Match that voice when editing.
+
+## 5. Versions
+
+- The skmap **format/protocol** version is the single source of truth in
+  `pip/skmap/src/skmap/basic_types.py` (`SKMAP_VER_MAJOR/MINOR/PATCH`, currently
+  1.1.3). The C++ `sw/lib/cpp/skmap/include/hdlskel/skmap/version.hpp` is
+  *generated* from it (`sw/lib/cpp/skmap/update_version_hpp.sh`) and every
+  generated module embeds it. To bump: edit `basic_types.py`, run
+  `sw/lib/cpp/skmap/update_version_hpp.sh`,
+  `sw/lib/cpp/skmap_autogen_test/update_all_hpp.sh`, regenerate the test-bench
+  modules, re-capture `test/data/*.skmap`.
+- The pip package versions (`skmap-ui 0.21.0`, `regio-ui 0.3.0`,
+  `skmap-plot-regs 0.1.0`, `skmap`/`regio` 0.1.0) are independent of it and only
+  drive the tool releases.
+
+## 6. Environment
+
+```bash
+# python packages (editable; order matters only for the deps)
+pip install -e pip/regio -e pip/skmap
+pip install -e pip/regio_ui -e pip/skmap_ui -e pip/skmap_plot_regs
+```
+`tbskel` is not installed; it is reached through the test-bench symlinks or
+`PYTHONPATH`. Simulation needs `nvc` and `cocotb`; `hdldepends` (VHDL dependency
+analysis) and `hdlworkflow` (simulator runner) are separate pip packages — on this
+machine they are checked out as siblings of this repo. C++ needs meson (or cmake)
+and the fetched subprojects (`sw/subprojects/*.wrap`, downloaded on first setup).
+
+## 7. Commands
+
+**Generate from a recipe**
+
+```bash
+python3 pip/skmap/src/check_recipe.py     <recipe.toml>
+python3 pip/skmap/src/generate_py.py      <recipe.toml> <out.py>
+python3 pip/skmap/src/generate_vhdl.py    <recipe.toml> <out.vhd>
+python3 pip/skmap/src/generate_sv.py      <recipe.toml> <out.sv>
+python3 pip/skmap/src/generate_cpp.py     <recipe.toml> <out.hpp> <out.cpp>
+python3 pip/skmap/src/generate_version_hpp.py  sw/lib/cpp/skmap/include/hdlskel/skmap/version.hpp
+python3 pip/skmap/src/generate_all_hpp.py      <dir with headers>
+sw/lib/cpp/skmap_autogen_test/update_from_toml_recipe.sh   # and _tree.sh
+```
+
+**Python tests** (all hermetic, no simulator needed)
+
+```bash
+python3 -m pytest pip/skmap/tests -q
+python3 -m pytest pip/regio/tests -q
+python3 -m pytest pip/skmap_ui/tests -q          # headless textual smoke tests
+python3 -m pytest pip/skmap_plot_regs/tests -q
+```
+
+**C++**
+
+```bash
+meson setup sw/build            # once; CMakeLists.txt exist as an alternative
+meson compile -C sw/build
+meson test -C sw/build          # includes sw/test/test_skmap_file.sh (apps vs images)
+```
+
+**Firmware simulation** (needs `nvc`; `-s` also starts a regio TCP server, `-g` a GUI)
+
+```bash
+python3 fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/run.py -s     # recipe test bench
+python3 fw/tb/vhdl/skmap/tb_py_skmap_tree/run.py -s              # module-tree test bench
+bash fw/tb/vhdl/ramface/tb_ramface_regs/run.sh              # hdldepends/hdlworkflow direct
+
+# SystemVerilog (Verilator + C++ driver, no VHDL simulator needed)
+bash fw/tb/sv/skmap/tb_skmap_unit/run.sh                   # skmap_unit checks
+bash fw/tb/sv/skmap/tb_cpp_skmap_tree/run.sh               # generated module + tree
+bash fw/tb/sv/skmap/tb_cpp_skmap_recipe/run.sh             # recipe tb, external memories
+
+# SystemVerilog (Verilator + cocotb, runs the same python test as the vhdl tb)
+python3 fw/tb/sv/skmap/tb_py_skmap_module_recipe/run.py -s # recipe tb, external memories
+```
+
+**Apps / CLIs**
+
+```bash
+sw/build/app/skmap/skmap -p 39601 -t -m          # tree + register map over TCP
+sw/build/app/skmap/skmap --load-cache-file test/data/test_recipe.skmap -m -s
+python3 pip/regio/src/regio_op.py -p 39601 -a 0x0 -s 4 --rd   # one raw regio op
+python3 pip/regio/src/regio_proxy_headless.py …               # second TCP client slot
+skmap-ui --load-cache-file test/data/test_tree.skmap -I fw/tb/vhdl/skmap/tb_py_skmap_tree/test_skmap_tree_module.py
+skmap-ui --smoke                                # headless check of the TUI (built-in demo)
+regio-ui -i 127.0.0.1 -p 39601
+```
+
+`--load-cache-file` (python `regio.cli_utils.add_parser_args`, mirrored by
+`sw/lib/cpp/regio_tcp/src/regio_cli_utils.cpp`) picks a captured regio cache
+instead of a TCP server. It is **primarily a debug feature**: the app runs on a
+register dump (written with `--read-into-regio-cache-file`), there is no
+firmware behind it and writes only change the in-memory cache. It has no short
+form and is deliberately not a bare `--file`, so it is never confused with an
+input recipe file.
+
+**Demos** (`pip/skmap_ui/demo/`, `pip/skmap_plot_regs/demo/`) start a simulation,
+a proxy when needed, and the TUI/plot on top; build the matching test bench once
+first (only the `*_sim` ones — the file demos read the tracked
+`test/data/*.skmap` images through a `demo/` symlink). They **refuse to start
+when something already listens on their port** — a leftover simulation would
+answer instead of the one they start. That check is not noise; do not remove it.
+
+**Captured images** — `test/data/*.skmap` are dumps of the simulations and the
+input of the hermetic tests (C++ `skmap_file` test, `test_recipe_checksum.py`).
+After a recipe or format change:
+
+```bash
+bash test/data/generate_test_skmap_files.sh    # needs the app + nvc
+```
+
+## 8. What to run after a change
+
+| you changed | run |
+|-------------|-----|
+| a `.toml` recipe | regenerate its py/vhd/cpp outputs, `pytest pip/skmap/tests` (checksum + fw_init tests), re-capture `test/data`, `meson test -C sw/build` |
+| a code generator | `pytest pip/skmap/tests` (includes a `-fsyntax-only` compile matrix of every kind/acc/option combination), then the recipe test bench |
+| python `skmap`/`regio` | `pytest` of both packages, `skmap-ui --smoke` on a demo, `sw/test/test_skmap_file.sh` for cross-language output parity |
+| c++ library/apps | `meson test -C sw/build`; `sw/test/test_skmap_*_sim.sh` against a live simulation |
+| VHDL library | the owning test bench under `fw/tb/…` (`run.py` / `run.sh`), plus the tree test bench if skmap/ramface latency or the head format is involved |
+| `skmap_ui` / `regio_ui` | `pytest pip/skmap_ui/tests` (headless), then one demo script by hand |
+
+If you changed anything that moves register values or the module head, the
+captured images are stale — re-capture them, do not "fix" a failing checksum test
+by loosening the test.
+
+## 9. Work in progress — do not treat as API
+
+- `fw/lib/sv/` (`raminf`, `skmap_unit`), the SV backend (`pip/skmap/src/skmap/code_generator_sv.py`,
+  `pip/skmap/src/generate_sv.py`) and `fw/tb/sv/`: SystemVerilog port of
+  ramface / `skmap_module`. External memories are mapped like the VHDL does
+  (`raminf_map_local` per memory inside `skmap_unit`) but with the equal data
+  width restriction: all memories must have the data width of the bus (the
+  VHDL width adapters are pass-throughs for equal widths and report a failure
+  otherwise, the SV port applies `$fatal`). The memory vector of the VHDL
+  generic `SKMAP_VEC_EXTERNAL_MEM` travels as flat packed parameters (one
+  field per vector: `EXT_MEM_DEPTH_FLAT` / `EXT_MEM_DATA_W_FLAT` 32 bits per
+  memory, `EXT_MEM_LATENCY_FLAT` / `EXT_MEM_ACC_FLAT` 8 bits per memory,
+  memory 0 at the lsb). The generated module is the twin of the VHDL entity
+  (same head, same addresses, verified by `fw/tb/sv/skmap/tb_cpp_skmap_tree`
+  against the VHDL reference); every register start address is an
+  `ADDR_BYTES_<name>` localparam (the external memories included). Its
+  var-register ports are flat packed vectors (see §4); two test benches run
+  the recipe: `fw/tb/sv/skmap/tb_cpp_skmap_recipe` (a c++ driver replaying the
+  python test through `sw/lib/cpp/skmap`, like the `skmap` app) and
+  `fw/tb/sv/skmap/tb_py_skmap_module_recipe`, which runs the cocotb test of
+  `fw/tb/vhdl/skmap/tb_py_skmap_module_recipe` (same recipe, same python
+  driver and test file) on the verilated module, covering the two-memory
+  recipe. It needs two adaptations, both documented in its files: a patched
+  verilator harness (`cocotb_share/`, the cocotb 2.0 one requires verilator
+  >= 5.024) and a request/memory-face pipeline stage in its top plus a clock
+  that starts low (cocotb on the verilated sim misses the clock edge of time 0
+  and reads the values updated by an edge, nvc delivers that edge and reads
+  the previous cycle: without the alignment the bus replies of the test answer
+  one cycle early). VHDL remains the reference implementation.
+- `fw/lib/vhdl/ramface/axi4_ramface_ctrler.vhd` + `fw/lib/vhdl/axi4/axi4_pkg.vhd`:
+  AXI4 → ramface bridge, untracked, only its own test bench exercises it.
+- `pip/skmap/src/skmap/regio` is a **symlink** to `pip/regio/src/regio`, so
+  `import skmap.regio` and `import regio` are the same code (and a `pip install`
+  of `regio` shadows nothing). Created with `ln -s` — a checkout on a filesystem
+  without symlinks, or a copy, silently forks the protocol implementation.
+- Local `pip` metadata versions and installed `skmap-ui` may lag the repo; use
+  the code, not `pip show`, as the reference.
+
+## 10. Things that will bite you
+
+- **Latency** of the register bank comes from `skmap_module_ipkg.get_RAMFACE_LATENCY(...)`
+  and grows with every external memory and every combined worker; a wrong
+  constant in a test bench shows up as garbled or missing replies, not an error.
+- **`rc` (read-clear) registers** are an event-handshake: reading them *is* the
+  service, writing zero clears. Tools must not clear registers they did not read
+  (see `skmap_ui`'s `clear rc` option).
+- **Writes never read back**: a write updates the shadow cache, and the tools
+  refresh their display from the cache, not with an extra bus read.
+- The **regio protocol** request header `sync/flag_we/size/addr` is 8 bytes, little endian, `RQST_SYNC 0x9A` /
+  `RPLY_SYNC 0x9B`, size ≤ 65535, address 32 bit, MTU-chunked (default 4096) —
+  see `pip/regio/src/regio/tcp.py`. A single TCP server serves one client, which
+  is why demos start `regio_proxy_headless.py` when a plot and a TUI run together.
+- `.gitignore` hides `build/`, `nvc/`, `*.pickle`, `compile_order.txt`,
+  `subprojects` (except `.wrap`), `vivado*` and `pi_session.txt`; generated
+  test-bench outputs under `fw/tb/*/*/*/*.py|.vhd|.hpp` **are** tracked, so a
+  regeneration shows up in the diff — that is intended and is how a recipe change
+  gets reviewed.

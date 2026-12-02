@@ -110,10 +110,26 @@ module tb_skmap_unit
   // testbench drives full word writes and never a partial byte write; the byte
   // strobes (regs_var_wr_wren) are captured but not consumed by the loopback.
   localparam int unsigned REGS_WREN_W = 32*RAMINF_WREN_W/RAMINF_DATA_W;
-  logic [REGS_WREN_W-1:0] regs_var_wr_wren [0:REGS_VAR_LEN-1];
-  logic [31:0]            regs_var_wr_data [0:REGS_VAR_LEN-1];
-  logic [31:0]            regs_var_rd_data [0:REGS_VAR_LEN-1];
+  // flat packed vectors (the convention of the system verilog library: flat
+  // packed arrays on every signal that is not mapped in a memory component)
+  logic [REGS_VAR_LEN*REGS_WREN_W-1:0] regs_var_wr_wren;
+  logic [REGS_VAR_LEN*32-1:0]          regs_var_wr_data;
+  logic [REGS_VAR_LEN*32-1:0]          regs_var_rd_data;
   assign regs_var_rd_data = regs_var_wr_data;
+
+  // external memory face: EXT_MEM_LEN = 0, the ports are the one dummy
+  // element of the empty vec (the zero length vhdl vec), the reply is driven
+  // with zeros and the requests are left unconnected
+  localparam int unsigned EXT_MEM_VEC_LEN = 1;
+  Raminf #(
+      skmap_pkg::skmap_ext_mem_max_data_w(0, 1024'('0), RAMINF_DATA_W),
+      skmap_pkg::skmap_ext_mem_max_addr_w(0, 1024'('0)),
+      skmap_pkg::skmap_ext_mem_max_data_w(0, 1024'('0), RAMINF_DATA_W)/8
+    )::rqst_t ext_mem_rqst [0:EXT_MEM_VEC_LEN-1];
+  logic [EXT_MEM_VEC_LEN-1:0] ext_mem_en_rd;
+  logic [EXT_MEM_VEC_LEN-1:0] ext_mem_en_wr;
+  Raminf #(skmap_pkg::skmap_ext_mem_max_data_w(0, 1024'('0), RAMINF_DATA_W))::rply_t ext_mem_rply [0:EXT_MEM_VEC_LEN-1];
+  assign ext_mem_rply[0] = '0;
 
   skmap_unit #(
     .SKMAP_VERSION     (3),
@@ -136,6 +152,10 @@ module tb_skmap_unit
     .raminf_ce_i        (raminf_ce),
     .raminf_rqst_i      (raminf_rqst),
     .raminf_rply_o      (raminf_rply),
+    .vec_raminf_external_mem_rqst_o       (ext_mem_rqst),
+    .vec_raminf_external_mem_rqst_en_rd_o (ext_mem_en_rd),
+    .vec_raminf_external_mem_rqst_en_wr_o (ext_mem_en_wr),
+    .vec_raminf_external_mem_rply_i       (ext_mem_rply),
     .regs_var_wr_wren_o (regs_var_wr_wren),
     .regs_var_wr_data_o (regs_var_wr_data),
     .regs_var_rd_data_i (regs_var_rd_data)

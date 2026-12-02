@@ -7,6 +7,7 @@ from . import external_mem
 from . import reg_map_table
 from . import code_generator_py
 from . import code_generator_vhdl
+from . import code_generator_sv
 from . import code_generator_cpp
 from . import code_generator_all_hpp
 from . import code_generator_version_hpp
@@ -41,6 +42,7 @@ print_table_reg_list = reg_map_table.print_table_reg_list
 
 generate_py_module   = code_generator_py.generate_py_module
 generate_vhdl_module = code_generator_vhdl.generate_vhdl_module
+generate_sv_module   = code_generator_sv.generate_sv_module
 generate_cpp_module  = code_generator_cpp.generate_cpp_module
 generate_all_hpp     = code_generator_all_hpp.generate_all_hpp
 generate_version_hpp = code_generator_version_hpp.generate_version_hpp

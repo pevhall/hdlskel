@@ -18,6 +18,8 @@
 
 package skmap_pkg;
 
+  import raminf_pkg::*;
+
   // replica of skmap_pkg constants
   localparam int unsigned SKMAP_HEAD_LEN      = 4;
   localparam int unsigned SKMAP_WORD_BYTES    = 4;
@@ -96,6 +98,163 @@ package skmap_pkg;
     r = '0;
     r[7:0]   = SKMAP_SUB_ID_BYTE_ALIGN;
     r[15:8]  = byte_align[7:0];
+    return r;
+  endfunction
+
+  //---------------------------------------------------------------------------
+  // external memory helpers (replica of the skmap_pkg / skmap_module_ipkg
+  // external memory section)
+  //
+  // The skmap_external_mem_t record vector of the VHDL travels through the
+  // flat packed parameters of the system verilog replica (one field per
+  // memory). The helpers below take such a flat as a fixed width window
+  // (EXT_MEM_FLAT_W bits, a narrower flat is zero extended by the argument
+  // assignment), field ii of a field_w wide flat at ii*field_w.
+  //---------------------------------------------------------------------------
+
+  localparam int unsigned EXT_MEM_FLAT_W = 1024; // window of the flat parameter arguments
+
+  // replica of the skmap_acc_t -> integer encoding (priv_acc_to_int):
+  // na = 0, k = 1, ro = 2, rc = 3, rw = 4, wt = 5
+  localparam int unsigned SKMAP_ACC_INT_NA = 0;
+  localparam int unsigned SKMAP_ACC_INT_K  = 1;
+  localparam int unsigned SKMAP_ACC_INT_RO = 2;
+  localparam int unsigned SKMAP_ACC_INT_RC = 3;
+  localparam int unsigned SKMAP_ACC_INT_RW = 4;
+  localparam int unsigned SKMAP_ACC_INT_WT = 5;
+
+  // field idx of a flat, 32 bits per field / 8 bits per field (the width of a
+  // part select must be a constant, so the two field widths have their own
+  // accessor)
+  function automatic int unsigned skmap_ext_mem_field32(
+    input logic [EXT_MEM_FLAT_W-1:0] flat,
+    input int unsigned idx
+  );
+    return int'(flat[idx*32 +: 32]);
+  endfunction
+
+  function automatic int unsigned skmap_ext_mem_field8(
+    input logic [EXT_MEM_FLAT_W-1:0] flat,
+    input int unsigned idx
+  );
+    return int'(flat[idx*8 +: 8]);
+  endfunction
+
+  // maximum of a flat (8 bits per field) over len entries (0 when len is 0)
+  function automatic int unsigned skmap_ext_mem_max_field8(
+    input int unsigned len,
+    input logic [EXT_MEM_FLAT_W-1:0] flat
+  );
+    int unsigned m = 0;
+    for (int ii = 0; ii < int'(len); ii++) begin
+      int unsigned v = skmap_ext_mem_field8(flat, ii);
+      if (v > m) m = v;
+    end
+    return m;
+  endfunction
+
+  // maximum of a flat (32 bits per field) over len entries (0 when len is 0)
+  function automatic int unsigned skmap_ext_mem_max_field32(
+    input int unsigned len,
+    input logic [EXT_MEM_FLAT_W-1:0] flat
+  );
+    int unsigned m = 0;
+    for (int ii = 0; ii < int'(len); ii++) begin
+      int unsigned v = skmap_ext_mem_field32(flat, ii);
+      if (v > m) m = v;
+    end
+    return m;
+  endfunction
+
+  // replica of skmap_pkg.skmap_get_external_mem_size (bytes of one memory)
+  function automatic int unsigned skmap_ext_mem_size(
+    input int unsigned data_w,
+    input int unsigned depth
+  );
+    return data_w/8 * depth;
+  endfunction
+
+  // replica of skmap_pkg.skmap_get_external_mem_max_size (maximum bytes over
+  // the memories, data_w field 32 bits, depth field 32 bits)
+  function automatic int unsigned skmap_ext_mem_max_size(
+    input int unsigned len,
+    input logic [EXT_MEM_FLAT_W-1:0] data_w_flat,
+    input logic [EXT_MEM_FLAT_W-1:0] depth_flat
+  );
+    int unsigned m = 0;
+    for (int ii = 0; ii < int'(len); ii++) begin
+      int unsigned s = skmap_ext_mem_size(
+          skmap_ext_mem_field32(data_w_flat, ii),
+          skmap_ext_mem_field32(depth_flat,  ii));
+      if (s > m) m = s;
+    end
+    return m;
+  endfunction
+
+  // replica of skmap_pkg.skmap_get_external_mem_max_addr_w: the maximum of
+  // ceil_log2(depth) over the memories. Always at least 1: a one entry memory
+  // has no address bit in the VHDL, system verilog needs a non empty packed
+  // range for the port type
+  function automatic int unsigned skmap_ext_mem_max_addr_w(
+    input int unsigned len,
+    input logic [EXT_MEM_FLAT_W-1:0] depth_flat
+  );
+    int unsigned m = 1;
+    for (int ii = 0; ii < int'(len); ii++) begin
+      int unsigned w = raminf_ceil_log2(skmap_ext_mem_field32(depth_flat, ii));
+      if (w > m) m = w;
+    end
+    return m;
+  endfunction
+
+  // replica of skmap_pkg.skmap_get_external_mem_max_data_w: the maximum data
+  // width over the memories, default_w when the vector is empty (the dummy
+  // element the zero length VHDL vec maps to)
+  function automatic int unsigned skmap_ext_mem_max_data_w(
+    input int unsigned len,
+    input logic [EXT_MEM_FLAT_W-1:0] data_w_flat,
+    input int unsigned default_w
+  );
+    int unsigned m = skmap_ext_mem_max_field32(len, data_w_flat);
+    if (m == 0) return default_w;
+    return m;
+  endfunction
+
+  // replica of the worker reply latency of a memory in skmap_module (the
+  // map_local latency, equal widths): skmap_module_ipkg is replicated in
+  // skmap_unit, this helper only computes the maximum over the memories
+  function automatic int unsigned skmap_ext_mem_max_rply_latency(
+    input int unsigned len,
+    input logic [EXT_MEM_FLAT_W-1:0] latency_flat
+  );
+    int unsigned m = 0;
+    for (int ii = 0; ii < int'(len); ii++) begin
+      int unsigned l = skmap_ext_mem_field8(latency_flat, ii) + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY;
+      if (l > m) m = l;
+    end
+    return m;
+  endfunction
+
+  // replica of skmap_module_ipkg.priv_EXTERNAL_MEM_BASE_ADDR_OFF: the base
+  // address offset between two external memory regions (and of the first
+  // region from the module base address)
+  function automatic int unsigned skmap_ext_mem_base_addr_off(
+    input int unsigned ext_mem_max_size,
+    input int unsigned skmap_size_reserved_base_regs
+  );
+    int unsigned m = ext_mem_max_size;
+    if (skmap_size_reserved_base_regs > m) m = skmap_size_reserved_base_regs;
+    return 1 << raminf_ceil_log2(m);
+  endfunction
+
+  // replica of skmap_pkg.make_skmap_sub_external_mem, the 3 sub words:
+  // word 0: skmap_sub_id_external_mem + 2**8*acc_int
+  // word 1: base address (bytes), word 2: size (bytes), filled by the caller
+  function automatic logic [SKMAP_WORD_W-1:0] skmap_sub_ext_mem_word0(input int unsigned acc_int);
+    logic [SKMAP_WORD_W-1:0] r;
+    r = '0;
+    r[7:0]  = SKMAP_SUB_ID_EXTERNAL_MEM;
+    r[15:8] = acc_int[7:0];
     return r;
   endfunction
 

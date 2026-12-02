@@ -17,7 +17,7 @@
 #   PORT=39600 bash test_skmap_tree_sim.sh
 set -euo pipefail
 
-TB_DIR="../../fw/tb/skmap/tb_py_skmap_tree"
+TB_DIR="../../fw/tb/vhdl/skmap/tb_py_skmap_tree"
 HOST="127.0.0.1"
 PORT="${PORT:-39600}"   # regio PORT_DEFAULT = 0x9AB0
 

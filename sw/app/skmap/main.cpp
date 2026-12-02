@@ -43,7 +43,7 @@ int skmap_main(int argc, char** argv) {
         "Skmap Utility"
     };
 
-    // --- regio.cli_utils.add_parser_args (-i, -f, -p, --mtu, --debug-print-regio) ---
+    // --- regio.cli_utils.add_parser_args (-i, --load-cache-file, -p, --mtu, --debug-print-regio) ---
     hdlskel::regio::cli::RegioArgs regio_args;
     hdlskel::regio::cli::add_parser_args(app, regio_args);
 

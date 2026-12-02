@@ -7,14 +7,15 @@
 #   SKMAP_UI_ARGS="--smoke" bash demo_skmap_tree_file.sh   # the same, CI style
 #
 # tree.skmap and test_skmap_tree_module.py are symlinks (in this demo/
-# directory) into the tb; the module .py must be imported (-I) so its
-# class is registered before make_module() runs.  tree.skmap points at
-# the cache the tree testbench writes
-# (tb_py_skmap_tree/build/nvc/skmap_tree_cache.skelregio), so build that
-# testbench once (run.py) before running this.
+# directory): tree.skmap is the tracked regio image captured from the tree
+# test bench (test/data/test_tree.skmap, re-capture it with
+# test/data/generate_test_skmap_files.sh), test_skmap_tree_module.py is the
+# module driver generated for the same recipe.  Nothing has to be simulated
+# to run this demo; the module .py must be imported (-I) so its class is
+# registered before make_module() runs.
 set -euo pipefail
 cd "$(dirname "$0")"
 # find the skmap_ui package next to this directory, no install needed
 export PYTHONPATH="$(cd ../src && pwd)${PYTHONPATH:+:$PYTHONPATH}"
 SKMAP_UI_ARGS="${SKMAP_UI_ARGS:-}"
-exec python3 -m skmap_ui -f tree.skmap -I test_skmap_tree_module.py $SKMAP_UI_ARGS "$@"
+exec python3 -m skmap_ui --load-cache-file tree.skmap -I test_skmap_tree_module.py $SKMAP_UI_ARGS "$@"

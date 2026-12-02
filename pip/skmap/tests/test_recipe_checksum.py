@@ -15,8 +15,8 @@ import pytest
 from skmap.code_generator_parse_recipe import parse_recipe_file
 
 REPO = Path(__file__).parent.parent.parent.parent
-RECIPE = REPO/'fw/tb/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml'
-TREE   = REPO/'fw/tb/skmap/tb_py_skmap_tree/test_skmap_tree_module.toml'
+RECIPE = REPO/'fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml'
+TREE   = REPO/'fw/tb/vhdl/skmap/tb_py_skmap_tree/test_skmap_tree_module.toml'
 IMAGE_RECIPE = REPO/'test/data/test_recipe.skmap'
 IMAGE_TREE   = REPO/'test/data/test_tree.skmap'
 GENERATOR = REPO/'test/data/generate_test_skmap_files.sh'

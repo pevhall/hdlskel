@@ -46,6 +46,13 @@ package raminf_pkg;
       logic              error;
       logic [DATA_W-1:0] data;
     } rply_t;
+
+    // replica of VHDL ramface_rqst_ro_t (en -> vld), the request of a read
+    // only memory (no wren, no data)
+    typedef struct packed {
+      logic              vld;
+      logic [ADDR_W-1:0] addr;
+    } rqst_ro_t;
   endclass
 
   // replica of reduce_bitwise_tree_ipkg.reduce_bitwise_tree_op_t
@@ -161,6 +168,33 @@ package raminf_pkg;
     input int unsigned lut_w = RAMINF_DEV_LUT_INPUTS_OPTIMAL
   );
     return raminf_mux_1hot_get_latency(wrkr_len, lut_w);
+  endfunction
+
+  // replica of ramface_rqst_w_adapt_ipkg.get_latency / get_LATENCY, the width
+  // adapters are only implemented for equal widths (the VHDL reports FAILURE
+  // for different widths, the $fatal below is the equivalent)
+  function automatic int unsigned raminf_w_adapt_get_latency(
+    input int unsigned src_data_w,
+    input int unsigned dst_data_w
+  );
+    if (src_data_w != dst_data_w) begin
+      $fatal(1, "raminf_w_adapt_get_latency: width adapt is not yet implemented, src %0d, dst %0d",
+        src_data_w, dst_data_w);
+    end
+    return 0;
+  endfunction
+
+  // replica of ramface_map_local_ipkg.get_LATENCY (equal widths path, the
+  // width adapt latency of different widths is reported by the replica of the
+  // ramface_map_local latency assert)
+  function automatic int unsigned raminf_map_local_get_latency(
+    input int unsigned raminf_data_w,
+    input int unsigned local_raminf_data_w,
+    input int unsigned local_raminf_latency
+  );
+    return local_raminf_latency + RAMINF_RQST_LOCAL_DECODE_LATENCY
+         + raminf_w_adapt_get_latency(raminf_data_w, local_raminf_data_w)
+         + raminf_w_adapt_get_latency(raminf_data_w, local_raminf_data_w);
   endfunction
 
 endpackage
