@@ -1,0 +1,24 @@
+# the system verilog twin of the vhdl recipe test bench: the vhdl library of the
+# repository (the `sub`, which is not part of this simulation but keeps the
+# single source of truth for the library) and the system verilog of this test
+# bench, the module generated out of recipe_test_bench_module.toml and the
+# cocotb top tb_skmap_recipe_cocotb_top.sv that holds it.
+#
+# recipe_test_bench_module.sv is written by run.py before the compile order is
+# asked for, hdldepends reads it fresh every run (its pickle cache checks the
+# modification time of the file)
+sub = '../../../../../hdldepends.toml'
+
+# the library is named for the same reason as in the `sub`: verilog has no
+# libraries, and a key without one takes the library of the top
+verilog_files = { 'work' = [
+  './recipe_test_bench_module.sv',
+  './tb_skmap_recipe_cocotb_top.sv',
+] }
+
+# the top of the simulation is the cocotb wrapper, not the generated module: it
+# drives the clock and hands the bus and the external memory faces as plain
+# signals, which is what the cocotb test of the vhdl twin expects. The library is
+# named so the toml works whatever library the run asks a top entity in
+# ('work', verilog has none)
+top_entity = { 'work' = 'tb_skmap_recipe_cocotb_top' }

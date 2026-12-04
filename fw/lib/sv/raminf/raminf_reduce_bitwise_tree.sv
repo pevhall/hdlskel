@@ -9,7 +9,8 @@
 
 `default_nettype none
 
-module raminf_reduce_bitwise_tree #(
+module raminf_reduce_bitwise_tree
+  import raminf_pkg::*; #(
   parameter raminf_pkg::raminf_reduce_bitwise_op_t OP = raminf_pkg::RAMINF_RED_BIT_OR,
   parameter int unsigned DATA_W  = 8,
   parameter int unsigned SRC_LEN = 4,

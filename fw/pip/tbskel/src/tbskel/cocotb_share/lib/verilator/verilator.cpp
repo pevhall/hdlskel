@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // PATCHED COPY of the cocotb 2.0.1 harness `cocotb/share/lib/verilator/
-// verilator.cpp`, used by ../run.py in place of the installed one: the main
+// verilator.cpp`, used by tbskel.cocotb_run in place of the installed one (it
+// points cocotb_tools.config.share_dir at the directory of this file): the main
 // loop below is the cocotb 1.9 one, the cocotb 2.0 loop expects verilator
 // >= 5.024 which calls the registered VPI callbacks from eval_step() (the
 // loop here calls them, see the comment in the eval section). Re-copy the

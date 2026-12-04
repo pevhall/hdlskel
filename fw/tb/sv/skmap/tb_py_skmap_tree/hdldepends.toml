@@ -1,0 +1,25 @@
+# the system verilog twin of the vhdl tree test bench: the vhdl library of the
+# repository (the `sub`, which is not part of this simulation but keeps the
+# single source of truth for the library) and the system verilog of this test
+# bench, the module tree of test_skmap_tree_module.toml
+#
+# test_skmap_tree_module.sv is written by run.py before the compile order is
+# asked for, hdldepends reads it fresh every run (its pickle cache checks the
+# modification time of the file)
+sub = '../../../../../hdldepends.toml'
+
+# the library is named for the same reason as in the `sub`: verilog has no
+# libraries, and a key without one takes the library of the top
+verilog_files = { 'work' = [
+  './tb_skmap_tree_cocotb_top.sv',
+  # the tree of modules, the replica of test_skmap_tree_top.vhd of the vhdl test
+  # bench, shared with the c++ twin tb_cpp_skmap_tree (a symlink, like the test
+  # file and the recipe toml this test bench shares with the vhdl one)
+  './tb_skmap_tree_top.sv',
+  './test_skmap_tree_module.sv',
+] }
+
+# the top is the cocotb wrapper of the tree, not one module of it: the cocotb
+# test walks the tree over the single register face of the top, exactly like on
+# the vhdl simulation
+top_entity = { 'work' = 'tb_skmap_tree_cocotb_top' }

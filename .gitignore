@@ -19,6 +19,8 @@ obj_dir
 results.xml
 # waveform of the ./run.sh dump runs
 *.vcd
+# waveform of the cocotb nvc runs (nvc --wave writes <top>.fst next to the run)
+*.fst
 # editor / hand made backups (run.py.bkup and friends)
 *.bkup
 *~

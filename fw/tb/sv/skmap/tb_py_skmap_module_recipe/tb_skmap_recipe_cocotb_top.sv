@@ -17,6 +17,15 @@
 //     children, the elements of an unpacked array have (and the test only
 //     writes whole lanes here, which is what the register lanes see).
 //
+// Nothing here delays a signal: the request of the test goes to the module in
+// the time step it is written in, the request of the module goes to the loopback
+// rams of the test in the cycle it is produced in. That is what the vhdl test
+// bench does once tbskel.cocotb_run runs the simulation with
+// COCOTB_TRUST_INERTIAL_WRITES=0 (cocotb sets 1 for verilator, which lets a write
+// land a delta later and moves a reply of the design a cycle against the sampling
+// of tbskel/ramface.py). A stage on any of these paths would make the reply of
+// the design answer a cycle off the latency the bus cycles of the test count.
+//
 // The parameters are the generics of the vhdl testbench run.py; the latencies
 // are exposed as the RAMFACE_LATENCY parameter that tbskel.ramface reads from
 // the dut (its value is fed to the module as its RAMINF_LATENCY, one single
@@ -124,31 +133,21 @@ module tb_skmap_recipe_cocotb_top
   raminf_rqst_t raminf_rqst;
   raminf_rply_t raminf_rply;
 
-  // one request pipeline stage: the verilated sim does not deliver the clock
-  // edge of time 0 to cocotb (the clock driver sets the first level before a
-  // RisingEdge is registered, nvc delivers that edge to the vhdl test bench),
-  // so the request of the test would be captured one edge earlier here and
-  // the reply would answer one cycle before the latency of the test expects.
-  // With this stage the request is captured by the module at the same edge
-  // number counted by the cycles of the test (the reply path stays direct:
-  // the latency of the module is the one of its parameters)
-  logic                        rqst_vld_q;
-  logic [RAMFACE_ADDR_W-1:0]   rqst_addr_q;
-  logic [RAMFACE_WREN_W-1:0]   rqst_wren_q;
-  logic [RAMFACE_DATA_W-1:0]   rqst_data_q;
-
-  always_ff @(posedge clk_i) begin
-    rqst_vld_q  <= raminf_rqst_vld_i;
-    rqst_addr_q <= raminf_rqst_addr_i;
-    rqst_wren_q <= raminf_rqst_wren_i;
-    rqst_data_q <= raminf_rqst_data_i;
-  end
-
+  // the request of the test, assembled into the struct of the module without a
+  // pipeline stage (a verilated packed struct has no children for cocotb to
+  // write, so the test drives the plain signals above and they are put together
+  // here). No stage is needed: tbskel.cocotb_run runs the verilated simulation
+  // with COCOTB_TRUST_INERTIAL_WRITES=0, which makes a write of the test land in
+  // the time step it is issued in and the first clock edge come at half a clock
+  // period, the way nvc gives them to the vhdl test bench. The module therefore
+  // captures the request at the edge the bus cycles of the test count (the reply
+  // path stays direct as well: the latency of the module is the one of its
+  // parameters)
   always_comb begin
-    raminf_rqst.vld  = rqst_vld_q;
-    raminf_rqst.addr = rqst_addr_q;
-    raminf_rqst.wren = rqst_wren_q;
-    raminf_rqst.data = rqst_data_q;
+    raminf_rqst.vld  = raminf_rqst_vld_i;
+    raminf_rqst.addr = raminf_rqst_addr_i;
+    raminf_rqst.wren = raminf_rqst_wren_i;
+    raminf_rqst.data = raminf_rqst_data_i;
   end
 
   assign raminf_rply_vld_o   = raminf_rply.vld;
@@ -173,29 +172,17 @@ module tb_skmap_recipe_cocotb_top
   // updated by that edge (the vhdl processes of the vhdl sim read the values
   // of the previous cycle), so without this stage the loopback would reply
   // one cycle earlier than the latency the bus cycles of the test count
-  logic                        mem_rw_rqst_vld_q;
-  logic [raminf_pkg::raminf_ceil_log2(MEM_RW_LEN)-1:0] mem_rw_rqst_addr_q;
-  logic [MEM_RW_VAL_W/8-1:0]   mem_rw_rqst_wren_q;
-  logic [MEM_RW_VAL_W-1:0]     mem_rw_rqst_data_q;
-  logic                        mem_ro_rqst_vld_q;
-  logic [MEM_RO_ADDR_W-1:0]    mem_ro_rqst_addr_q;
+  // no pipeline stage here either (the request of the module reaches the
+  // loopback rams of the test in the same cycle it is produced in, the way the
+  // vhdl test bench hands them to its processes, see the comment of the request
+  // assembly above)
+  assign mem_rw_rqst_vld_o  = mem_rw_rqst.vld;
+  assign mem_rw_rqst_addr_o = mem_rw_rqst.addr;
+  assign mem_rw_rqst_wren_o = mem_rw_rqst.wren;
+  assign mem_rw_rqst_data_o = mem_rw_rqst.data;
 
-  always_ff @(posedge clk_i) begin
-    mem_rw_rqst_vld_q  <= mem_rw_rqst.vld;
-    mem_rw_rqst_addr_q <= mem_rw_rqst.addr;
-    mem_rw_rqst_wren_q <= mem_rw_rqst.wren;
-    mem_rw_rqst_data_q <= mem_rw_rqst.data;
-    mem_ro_rqst_vld_q  <= mem_ro_rqst.vld;
-    mem_ro_rqst_addr_q <= mem_ro_rqst.addr;
-  end
-
-  assign mem_rw_rqst_vld_o  = mem_rw_rqst_vld_q;
-  assign mem_rw_rqst_addr_o = mem_rw_rqst_addr_q;
-  assign mem_rw_rqst_wren_o = mem_rw_rqst_wren_q;
-  assign mem_rw_rqst_data_o = mem_rw_rqst_data_q;
-
-  assign mem_ro_rqst_vld_o  = mem_ro_rqst_vld_q;
-  assign mem_ro_rqst_addr_o = mem_ro_rqst_addr_q;
+  assign mem_ro_rqst_vld_o  = mem_ro_rqst.vld;
+  assign mem_ro_rqst_addr_o = mem_ro_rqst.addr;
 
   always_comb begin
     mem_rw_rply.vld   = mem_rw_rply_vld_i;

@@ -11,7 +11,8 @@
 
 `default_nettype none
 
-module raminf_mux_1hot #(
+module raminf_mux_1hot
+  import raminf_pkg::*; #(
   parameter int unsigned DATA_W   = 8,
   parameter int unsigned SRC_LEN  = 2,
   parameter int unsigned LATENCY  = raminf_pkg::raminf_mux_1hot_get_latency(SRC_LEN)

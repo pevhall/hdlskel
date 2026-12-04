@@ -14,3 +14,8 @@
 #                           verilog files are not part of this library: the test
 #                           benches under fw/tb/sv list their file list explicitly.
 vhdl_files_glob = { 'hdlskel' = [ './fw/lib/vhdl/*.vhd', './fw/lib/vhdl/*/*.vhd', './fw/tb/vhdl/**/*.vhd', ] }
+# the library is given for the system verilog as well ('work', verilog has no
+# libraries): a key without a library takes the library of the top, which is
+# hdlskel for a run that names a vhdl top entity (--top-vhdl-lib=hdlskel), and
+# only vhdl files can be in a library.
+verilog_files_glob = { 'work' = [ './fw/lib/sv/*.sv', './fw/lib/sv/*/*.sv', './fw/tb/sv/**/*.sv', ] }

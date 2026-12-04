@@ -44,11 +44,16 @@ fw/                       firmware (hardware side)
   tb/sv/                  SystemVerilog test benches (Verilator): the c++
                           driven ones are tb_cpp_skmap_tree (module tree),
                           tb_cpp_skmap_recipe (recipe), tb_skmap_unit,
-                          tb_raminf_regs; tb_py_skmap_module_recipe is driven
-                          by cocotb and runs the python test of the vhdl twin
-                          (§9). The `tb_py_` prefix always means "run by the
-                          python/cocotb test of the vhdl twin"
-  pip/tbskel/             `tbskel`: cocotb RamfaceCtrl driver (not pip-installed,
+                          tb_raminf_regs; tb_py_skmap_module_recipe and
+                          tb_py_skmap_tree are driven by cocotb and run the
+                          python test of the vhdl twin (§9). The `tb_py_` prefix
+                          always means "run by the python/cocotb test of the vhdl
+                          twin"
+  pip/tbskel/             `tbskel`: cocotb RamfaceCtrl driver, the shared
+                          cocotb runner of the test benches (`cocotb_run.py`,
+                          with the patched verilator harness of `cocotb_share/`)
+                          and the dut adaptations of the verilated ones
+                          (`sv_dut.py`) (not pip-installed,
                           reached through the tb symlinks / PYTHONPATH)
 
 pip/                      python packages (each: src/<pkg>/, tests/, pyproject.toml)
@@ -223,8 +228,10 @@ pip install -e pip/regio_ui -e pip/skmap_ui -e pip/skmap_plot_regs
 ```
 `tbskel` is not installed; it is reached through the test-bench symlinks or
 `PYTHONPATH`. Simulation needs `nvc` and `cocotb`; `hdldepends` (VHDL dependency
-analysis) and `hdlworkflow` (simulator runner) are separate pip packages — on this
-machine they are checked out as siblings of this repo. C++ needs meson (or cmake)
+analysis) is a separate pip package — on this machine it is checked out as a
+sibling of this repo. The cocotb test benches call `cocotb_tools.runner` itself
+(through `tbskel/cocotb_run.py`), only `fw/tb/vhdl/ramface/` still runs the
+`hdldepends`/`hdlworkflow` command line. C++ needs meson (or cmake)
 and the fetched subprojects (`sw/subprojects/*.wrap`, downloaded on first setup).
 
 ## 7. Commands
@@ -273,6 +280,7 @@ bash fw/tb/sv/skmap/tb_cpp_skmap_recipe/run.sh             # recipe tb, external
 
 # SystemVerilog (Verilator + cocotb, runs the same python test as the vhdl tb)
 python3 fw/tb/sv/skmap/tb_py_skmap_module_recipe/run.py -s # recipe tb, external memories
+python3 fw/tb/sv/skmap/tb_py_skmap_tree/run.py -s          # module-tree test bench
 ```
 
 **Apps / CLIs**
@@ -341,19 +349,31 @@ by loosening the test.
   (same head, same addresses, verified by `fw/tb/sv/skmap/tb_cpp_skmap_tree`
   against the VHDL reference); every register start address is an
   `ADDR_BYTES_<name>` localparam (the external memories included). Its
-  var-register ports are flat packed vectors (see §4); two test benches run
-  the recipe: `fw/tb/sv/skmap/tb_cpp_skmap_recipe` (a c++ driver replaying the
+  var-register ports are flat packed vectors (see §4); three test benches run
+  the generated modules: `fw/tb/sv/skmap/tb_cpp_skmap_recipe` (a c++ driver replaying the
   python test through `sw/lib/cpp/skmap`, like the `skmap` app) and
   `fw/tb/sv/skmap/tb_py_skmap_module_recipe`, which runs the cocotb test of
   `fw/tb/vhdl/skmap/tb_py_skmap_module_recipe` (same recipe, same python
   driver and test file) on the verilated module, covering the two-memory
-  recipe. It needs two adaptations, both documented in its files: a patched
-  verilator harness (`cocotb_share/`, the cocotb 2.0 one requires verilator
-  >= 5.024) and a request/memory-face pipeline stage in its top plus a clock
-  that starts low (cocotb on the verilated sim misses the clock edge of time 0
-  and reads the values updated by an edge, nvc delivers that edge and reads
-  the previous cycle: without the alignment the bus replies of the test answer
-  one cycle early). VHDL remains the reference implementation.
+  recipe; and `fw/tb/sv/skmap/tb_py_skmap_tree` runs the tree test of
+  `fw/tb/vhdl/skmap/tb_py_skmap_tree` on the tree of `tb_cpp_skmap_tree` (one
+  single wiring of the tree, a symlink for both test benches). Both need the
+  same adaptations, documented in the files they live in: the shared runner
+  `tbskel/cocotb_run.py` (the cocotb call, the patched verilator harness of
+  `tbskel/cocotb_share/` -- the cocotb 2.0 one requires verilator >= 5.024 --
+  and `COCOTB_TRUST_INERTIAL_WRITES=0`, which makes a write of a test land in
+  the time step it is issued in and the first clock edge come at half a clock
+  period, the way nvc hands them to the vhdl test), `tbskel/sv_dut.py` (record
+  like views of the plain signals of the top, a verilated packed struct has no
+  children for cocotb, plus a clock that starts low) and a `*_cocotb_top.sv`
+  that names the signals the python test expects. Nothing of a bus path may be
+  pipelined there: a stage makes the reply of the design answer a cycle off the
+  latency the bus cycles of the test count. With `-g` the tree verilates with
+  `--trace-depth 7` (the trace init of verilator 5.020 declares the parameters
+  of the `raminf_pkg::Raminf` class scopes with codes beyond the table it
+  allocated for them and corrupts its own heap; the scopes hold no signal, the
+  wave is the same), `run_cocotb` documents it. VHDL remains the reference
+  implementation.
 - `fw/lib/vhdl/ramface/axi4_ramface_ctrler.vhd` + `fw/lib/vhdl/axi4/axi4_pkg.vhd`:
   AXI4 → ramface bridge, untracked, only its own test bench exercises it.
 - `pip/skmap/src/skmap/regio` is a **symlink** to `pip/regio/src/regio`, so

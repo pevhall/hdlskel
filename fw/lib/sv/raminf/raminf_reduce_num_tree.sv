@@ -6,7 +6,8 @@
 
 `default_nettype none
 
-module raminf_reduce_num_tree #(
+module raminf_reduce_num_tree
+  import raminf_pkg::*; #(
   parameter raminf_pkg::raminf_reduce_num_op_t OP = raminf_pkg::RAMINF_RED_NUM_ADD,
   parameter int unsigned NUM_W   = 8,
   parameter int unsigned SRC_LEN = 4,
