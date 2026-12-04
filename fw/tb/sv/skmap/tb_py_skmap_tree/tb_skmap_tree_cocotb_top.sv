@@ -44,18 +44,18 @@ module tb_skmap_tree_cocotb_top
         + raminf_pkg::raminf_rply_combine_get_latency(2)
         + raminf_pkg::raminf_rply_combine_get_latency(TOTAL_MODULES)
 ) (
-  input  logic clk_i,
+  input  wire logic                     clk_i,
 
   // the register face (the ramface_ce_i/ramface_rqst_i/ramface_rply_o records of
   // the vhdl top, as the plain signals the shim maps its views on)
-  input  logic                        raminf_ce_i,
-  input  logic                        raminf_rqst_vld_i,
-  input  logic [RAMINF_ADDR_W-1:0]    raminf_rqst_addr_i,
-  input  logic [RAMINF_WREN_W-1:0]    raminf_rqst_wren_i,
-  input  logic [RAMINF_DATA_W-1:0]    raminf_rqst_data_i,
-  output logic                        raminf_rply_vld_o,
-  output logic                        raminf_rply_error_o,
-  output logic [RAMINF_DATA_W-1:0]    raminf_rply_data_o
+  input  wire logic                     raminf_ce_i,
+  input  wire logic                     raminf_rqst_vld_i,
+  input  wire logic [RAMINF_ADDR_W-1:0] raminf_rqst_addr_i,
+  input  wire logic [RAMINF_WREN_W-1:0] raminf_rqst_wren_i,
+  input  wire logic [RAMINF_DATA_W-1:0] raminf_rqst_data_i,
+  output logic                          raminf_rply_vld_o,
+  output logic                          raminf_rply_error_o,
+  output logic [RAMINF_DATA_W-1:0]      raminf_rply_data_o
 );
 
   tb_skmap_tree_top #(

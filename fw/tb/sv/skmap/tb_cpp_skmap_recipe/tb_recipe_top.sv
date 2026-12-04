@@ -22,6 +22,7 @@
 `default_nettype none
 
 module tb_recipe_top
+  import basic_pkg::*;
   import raminf_pkg::*;
   #(
   // ---------------------------------------------------------------------------
@@ -39,6 +40,8 @@ module tb_recipe_top
   parameter int unsigned MEM_RO_LATENCY  = 1,
   parameter int unsigned SKMAP_BYTE_ALIGN = 4,
   parameter int unsigned RAMINF_ADDR_W   = 12,  // the vhdl RAMFACE_ADDR_W
+  parameter int unsigned RAMINF_DATA_W   = 32,  // the vhdl RAMFACE_DATA_W (the
+                                                // generated module has no default for it)
   parameter int unsigned REGS_WT_INIT    = 15,
   // 1 bit generics: -G would hand 32 bit constants, truncate; set them here
   parameter logic [1-1:0] BIT_BOOL_RW_INIT = 1'b1,
@@ -46,39 +49,39 @@ module tb_recipe_top
   parameter bit FLAGK2 = 1'b1,
   // derived widths (the same expressions the generated module uses for its
   // ports; a local copy for the plain top signals)
-  parameter int unsigned REG_S_RC_W       = raminf_pkg::raminf_ceil_div(33, 5), // INT_33 = 33
-  parameter int unsigned MEM_RW_ADDR_W    = (MEM_RW_LEN <= 1) ? 1 : raminf_pkg::raminf_ceil_log2(MEM_RW_LEN),
-  parameter int unsigned MEM_RO_ADDR_W_MAX = (((2 ** MEM_RO_ADDR_W) <= 1) ? 1 : raminf_pkg::raminf_ceil_log2(2 ** MEM_RO_ADDR_W))
+  parameter int unsigned REG_S_RC_W       = basic_pkg::ceil_div(33, 5), // INT_33 = 33
+  parameter int unsigned MEM_RW_ADDR_W    = (MEM_RW_LEN <= 1) ? 1 : basic_pkg::ceil_log2(MEM_RW_LEN),
+  parameter int unsigned MEM_RO_ADDR_W_MAX = (((2 ** MEM_RO_ADDR_W) <= 1) ? 1 : basic_pkg::ceil_log2(2 ** MEM_RO_ADDR_W))
 ) (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
   // ---------------------------------------------------------------------
   // the raminf register face (plain view of Raminf::rqst_t / rply_t)
   // ---------------------------------------------------------------------
-  input  logic        raminf_ce_i,
-  input  logic        raminf_rqst_vld_i,
-  input  logic [RAMINF_ADDR_W-1:0] raminf_rqst_addr_i,
-  input  logic [3:0]  raminf_rqst_wren_i,
-  input  logic [31:0] raminf_rqst_data_i,
+  input  wire logic        raminf_ce_i,
+  input  wire logic        raminf_rqst_vld_i,
+  input  wire logic [RAMINF_ADDR_W-1:0] raminf_rqst_addr_i,
+  input  wire logic [RAMINF_DATA_W/8-1:0] raminf_rqst_wren_i,
+  input  wire logic [RAMINF_DATA_W-1:0] raminf_rqst_data_i,
   output logic        raminf_rply_vld_o,
   output logic        raminf_rply_error_o,
-  output logic [31:0] raminf_rply_data_o,
+  output logic [RAMINF_DATA_W-1:0] raminf_rply_data_o,
 
   // ---------------------------------------------------------------------
   // the design inputs (the *_i of the module, driven by tb_main.cpp)
   // ---------------------------------------------------------------------
-  input  logic        bit_bool_rc_i,
-  input  logic        bit_ro_i,
-  input  logic [RO_LEN-1:0][RO_VAL_W-1:0] regs_ro_i,
-  input  logic [RW_LEN-1:0][RW_VAL_W-1:0] regs_rc_i,
-  input  logic [REG_S_RC_W-1:0]      reg_s_rc_i,
-  input  logic        debug_flag0_i,
-  input  logic        info_flag1_i,
-  input  logic        warn_flag2_i,
-  input  logic        error_flag3_i,
-  input  logic        fatal_flag4_i,
-  input  logic [2:0]  debug_flag_vec_i,
-  input  logic [MEM_RW_ADDR_W-1:0]   mem_rw_ptr_i,
+  input  wire logic        bit_bool_rc_i,
+  input  wire logic        bit_ro_i,
+  input  wire logic [RO_LEN-1:0][RO_VAL_W-1:0] regs_ro_i,
+  input  wire logic [RW_LEN-1:0][RW_VAL_W-1:0] regs_rc_i,
+  input  wire logic [REG_S_RC_W-1:0]      reg_s_rc_i,
+  input  wire logic        debug_flag0_i,
+  input  wire logic        info_flag1_i,
+  input  wire logic        warn_flag2_i,
+  input  wire logic        error_flag3_i,
+  input  wire logic        fatal_flag4_i,
+  input  wire logic [2:0]  debug_flag_vec_i,
+  input  wire logic [MEM_RW_ADDR_W-1:0]   mem_rw_ptr_i,
 
   // ---------------------------------------------------------------------
   // the design outputs (the *_o of the module, sampled by tb_main.cpp)
@@ -109,22 +112,22 @@ module tb_recipe_top
   output logic [MEM_RW_ADDR_W-1:0]     mem_rw_rqst_addr_o,
   output logic [MEM_RW_VAL_W/8-1:0]    mem_rw_rqst_wren_o,
   output logic [MEM_RW_VAL_W-1:0]      mem_rw_rqst_data_o,
-  input  logic                         mem_rw_rply_vld_i,
-  input  logic                         mem_rw_rply_error_i,
-  input  logic [MEM_RW_VAL_W-1:0]      mem_rw_rply_data_i,
+  input  wire logic                         mem_rw_rply_vld_i,
+  input  wire logic                         mem_rw_rply_error_i,
+  input  wire logic [MEM_RW_VAL_W-1:0]      mem_rw_rply_data_i,
 
   output logic                         mem_ro_rqst_vld_o,   // rqst_ro_t: vld + addr
   output logic [MEM_RO_ADDR_W_MAX-1:0] mem_ro_rqst_addr_o,
-  input  logic                         mem_ro_rply_vld_i,
-  input  logic                         mem_ro_rply_error_i,
-  input  logic [MEM_RO_WIDTH-1:0]      mem_ro_rply_data_i
+  input  wire logic                         mem_ro_rply_vld_i,
+  input  wire logic                         mem_ro_rply_error_i,
+  input  wire logic [MEM_RO_WIDTH-1:0]      mem_ro_rply_data_i
 );
 
   // ---------------------------------------------------------------------------
   // the raminf register face, plain <-> struct
   // ---------------------------------------------------------------------------
-  wire Raminf #(32, RAMINF_ADDR_W, 4)::rqst_t  raminf_rqst;
-  wire Raminf #(32)::rply_t                    raminf_rply;
+  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_DATA_W/8)::rqst_t  raminf_rqst;
+  Raminf #(RAMINF_DATA_W)::rply_t                                  raminf_rply;
 
   assign raminf_rqst = '{vld:  raminf_rqst_vld_i,
                          wren: raminf_rqst_wren_i,
@@ -137,10 +140,10 @@ module tb_recipe_top
   // ---------------------------------------------------------------------------
   // the external memory faces, plain <-> struct
   // ---------------------------------------------------------------------------
-  wire Raminf #(MEM_RW_VAL_W, MEM_RW_ADDR_W, MEM_RW_VAL_W/8)::rqst_t mem_rw_rqst;
-  wire Raminf #(MEM_RW_VAL_W)::rply_t                                mem_rw_rply;
-  wire Raminf #(MEM_RO_WIDTH, MEM_RO_ADDR_W_MAX)::rqst_ro_t          mem_ro_rqst;
-  wire Raminf #(MEM_RO_WIDTH)::rply_t                                mem_ro_rply;
+  Raminf #(MEM_RW_VAL_W, MEM_RW_ADDR_W, MEM_RW_VAL_W/8)::rqst_t mem_rw_rqst;
+  Raminf #(MEM_RW_VAL_W)::rply_t                                mem_rw_rply;
+  Raminf #(MEM_RO_WIDTH, MEM_RO_ADDR_W_MAX)::rqst_ro_t          mem_ro_rqst;
+  Raminf #(MEM_RO_WIDTH)::rply_t                                mem_ro_rply;
 
   // the dut drives the request structs, the plain ports expose their fields
   assign mem_rw_rqst_vld_o  = mem_rw_rqst.vld;
@@ -165,6 +168,7 @@ module tb_recipe_top
     .BASE_ADDR        (0),
     .SKMAP_BYTE_ALIGN (SKMAP_BYTE_ALIGN),
     .RAMINF_ADDR_W    (RAMINF_ADDR_W),
+    .RAMINF_DATA_W    (RAMINF_DATA_W),
     .RO_LEN           (RO_LEN),
     .RO_VAL_W         (RO_VAL_W),
     .RW_LEN           (RW_LEN),

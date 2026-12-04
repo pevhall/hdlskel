@@ -89,8 +89,8 @@ def to_sv_source(node : ResolvableT) -> str:
     if isinstance(node, ResolvableFunctionBuiltIn):
         args = [to_sv_source(p) for p in node.params]
         match node.func.name:
-            case 'clog2': return f'raminf_pkg::raminf_ceil_log2({args[0]})'
-            case 'cdiv' : return f'raminf_pkg::raminf_ceil_div({args[0]}, {args[1]})'
+            case 'clog2': return f'basic_pkg::ceil_log2({args[0]})'
+            case 'cdiv' : return f'basic_pkg::ceil_div({args[0]}, {args[1]})'
             case _:
                 raise _unsupported(f'the ${node.func.name} built-in (float built-ins have no meaning in the firmware map geometry)')
         assert False
@@ -224,7 +224,7 @@ class SvMem:
         # address bits of the memory (clamped to 1: system verilog ranges
         # cannot be empty, the same clamp skmap_unit applies)
         self.addr_w_sv = (f'(({self.depth_sv}) <= 1 ? 1 : '
-                          f'raminf_pkg::raminf_ceil_log2({self.depth_sv}))')
+                          f'basic_pkg::ceil_log2({self.depth_sv}))')
 
 class SvK(SvReg):
     def __init__(self, k : RecipeK):
@@ -340,10 +340,17 @@ def generate_sv_module(recipe_file : Path, sv_file : Path):
 // computed by the geometry functions below: a replica of the vhdl
 // skmap_map_acc_pkg byte placement and of the layout rules the python / c++
 // drivers apply, so the addresses of the generated drivers are exactly these.
+//
+// Like the packages of the library, this module keeps its imports at module
+// scope (IEEE 1800-2017 §26.3, the header list before the #): they reach the
+// ports and parameters above and do not leak into the compilation unit.
+// hdldepends orders the files of a project over these imports, so a file which
+// uses the symbols of basic_pkg / raminf_pkg / skmap_pkg names them here.
 
 `default_nettype none
 
 module {recipe.fw_module}
+  import basic_pkg::*;
   import raminf_pkg::*;
   import skmap_pkg::*; #(''')
 
@@ -363,7 +370,9 @@ module {recipe.fw_module}
   parameter logic [SKMAP_KIDS_LEN*32==0 ? 31 : SKMAP_KIDS_LEN*32-1:0] SKMAP_KIDS_FLAT = '0,
   parameter int unsigned SKMAP_BYTE_ALIGN       = 1,
   parameter int unsigned RAMINF_ADDR_W          = 16,
-  parameter int unsigned RAMINF_DATA_W          = 32,
+  // no default for the data width, the user of the module gives the width of
+  // the raminf this module hangs on (Raminf::DATA_W has no default either)
+  parameter int unsigned RAMINF_DATA_W,
   parameter int unsigned RAMINF_WREN_W          = RAMINF_DATA_W/8,
   // replica of skmap_module_ipkg.get_RAMFACE_LATENCY: the regs latency and the
   // external memory latencies, plus the reply combine latency
@@ -393,10 +402,10 @@ module {recipe.fw_module}
         f.w(',\n'.join(params))
 
         f.w(''') (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
-  input  logic raminf_ce_i,
-  input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
+  input  wire logic raminf_ce_i,
+  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
   output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o,''')
 
         # ------------------------------------------------------------------
@@ -404,10 +413,12 @@ module {recipe.fw_module}
         # ------------------------------------------------------------------
         port_lines : list[tuple[str, str]] = []
         for vv in vars:
-            dir_str = 'input' if vv.direction == 'in' else 'output'
+            # vivado 2021.1 wants the net kind of an input spelled out (input
+            # wire logic ...), an output keeps the default variable kind
+            dir_str = 'input  wire' if vv.direction == 'in' else 'output'
             if vv.flags_sv is not None:
                 for fl in vv.flags_sv:
-                    fl_dir = 'input' if fl.port.endswith('_i') else 'output'
+                    fl_dir = 'input  wire' if fl.port.endswith('_i') else 'output'
                     if fl.len_sv == '1':
                         port_lines.append((f'{fl_dir} logic {fl.port}', fl.desc))
                     else:
@@ -438,7 +449,7 @@ module {recipe.fw_module}
             rqst_typ = (f'Raminf #({mv.width_sv}, {mv.addr_w_sv}, {mv.width_sv}/8)::'
                         + ('rqst_ro_t' if mv.is_ro else 'rqst_t'))
             port_lines.append((f'output {rqst_typ} {mv.name}_rqst_o', f'{mv.name} request ({mv.desc})'))
-            port_lines.append((f'input  Raminf #({mv.width_sv})::rply_t {mv.name}_rply_i', f'{mv.name} reply'))
+            port_lines.append((f'input  wire Raminf #({mv.width_sv})::rply_t {mv.name}_rply_i', f'{mv.name} reply'))
 
         for ii, (code, desc) in enumerate(port_lines):
             last = ii == len(port_lines)-1

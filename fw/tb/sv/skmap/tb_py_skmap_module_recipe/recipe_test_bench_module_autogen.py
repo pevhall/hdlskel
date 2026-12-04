@@ -677,107 +677,107 @@ class RecipeTestBenchModule(skmap.Module):
 
 
     def _init_reg_map_k(self):
-        self._k_RO_LEN = skmap.RegK(self, name='RO_LEN', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='RO length')
+        self._k_RO_LEN = skmap.RegK(self, name="RO_LEN", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="RO length")
         self._add_reg_k(self._k_RO_LEN)
 
-        self._k_RO_VAL_W = skmap.RegK(self, name='RO_VAL_W', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='RO value width')
+        self._k_RO_VAL_W = skmap.RegK(self, name="RO_VAL_W", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="RO value width")
         self._add_reg_k(self._k_RO_VAL_W)
 
-        self._k_RW_LEN = skmap.RegK(self, name='RW_LEN', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='RW length', v_check=skmap.ValueCheck(lambda v: ((v % self.RW_MULT) == 0), '((v % 2) == 0)', skmap.VType.u))
+        self._k_RW_LEN = skmap.RegK(self, name="RW_LEN", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="RW length", v_check=skmap.ValueCheck(lambda v: ((v % self.RW_MULT) == 0), "((v % 2) == 0)", skmap.VType.u))
         self._add_reg_k(self._k_RW_LEN)
 
-        self._k_RW_VAL_W = skmap.RegK(self, name='RW_VAL_W', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='RW value width')
+        self._k_RW_VAL_W = skmap.RegK(self, name="RW_VAL_W", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="RW value width")
         self._add_reg_k(self._k_RW_VAL_W)
 
-        self._k_MEM_RW_VAL_W = skmap.RegK(self, name='MEM_RW_VAL_W', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='MEM RW value width')
+        self._k_MEM_RW_VAL_W = skmap.RegK(self, name="MEM_RW_VAL_W", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="MEM RW value width")
         self._add_reg_k(self._k_MEM_RW_VAL_W)
 
-        self._k_MEM_RW_LEN = skmap.RegK(self, name='MEM_RW_LEN', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='MEM RW length')
+        self._k_MEM_RW_LEN = skmap.RegK(self, name="MEM_RW_LEN", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="MEM RW length")
         self._add_reg_k(self._k_MEM_RW_LEN)
 
-        self._k_MEM_RW_LATENCY = skmap.RegK(self, name='MEM_RW_LATENCY', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='MEM RW latency')
+        self._k_MEM_RW_LATENCY = skmap.RegK(self, name="MEM_RW_LATENCY", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="MEM RW latency")
         self._add_reg_k(self._k_MEM_RW_LATENCY)
 
-        self._k_MEM_RO_WIDTH = skmap.RegK(self, name='MEM_RO_WIDTH', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='MEM RO width')
+        self._k_MEM_RO_WIDTH = skmap.RegK(self, name="MEM_RO_WIDTH", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="MEM RO width")
         self._add_reg_k(self._k_MEM_RO_WIDTH)
 
-        self._k_MEM_RO_ADDR_W = skmap.RegK(self, name='MEM_RO_ADDR_W', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='MEM RO length')
+        self._k_MEM_RO_ADDR_W = skmap.RegK(self, name="MEM_RO_ADDR_W", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="MEM RO length")
         self._add_reg_k(self._k_MEM_RO_ADDR_W)
 
-        self._k_MEM_RO_LATENCY = skmap.RegK(self, name='MEM_RO_LATENCY', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='MEM RO latency')
+        self._k_MEM_RO_LATENCY = skmap.RegK(self, name="MEM_RO_LATENCY", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="MEM RO latency")
         self._add_reg_k(self._k_MEM_RO_LATENCY)
 
-        self._k_FLAGK1 = skmap.RFlagK(name='FLAGK1', bit=0, ass=skmap.Ass.debug, desc='FlagK 1')
-        self._k_FLAGK2 = skmap.RFlagK(name='FLAGK2', bit=1, ass=skmap.Ass.warn, desc='FlagK 2')
+        self._k_FLAGK1 = skmap.RFlagK(name="FLAGK1", bit=0, ass=skmap.Ass.debug, desc="FlagK 1")
+        self._k_FLAGK2 = skmap.RFlagK(name="FLAGK2", bit=1, ass=skmap.Ass.warn, desc="FlagK 2")
         flags = [ self._k_FLAGK1,  self._k_FLAGK2, ]
-        self._k_FLAGSK = skmap.RegFlagsK(self, name='FLAGSK', width=2, flags=flags, desc='K Flags')
+        self._k_FLAGSK = skmap.RegFlagsK(self, name="FLAGSK", width=2, flags=flags, desc="K Flags")
         self._add_reg_k(self._k_FLAGSK)
 
     def _init_reg_map_var(self):
-        self._var_bit_bool_rc = skmap.Reg(self, name='bit_bool_rc', value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=1), acc=skmap.Acc.rc, desc='Flag single')
+        self._var_bit_bool_rc = skmap.Reg(self, name="bit_bool_rc", value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=1), acc=skmap.Acc.rc, desc="Flag single")
         self._add_reg_var(self._var_bit_bool_rc)
 
-        self._var_bit_bool_rw = skmap.Reg(self, name='bit_bool_rw', value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=1), acc=skmap.Acc.rw, desc='Flag single')
+        self._var_bit_bool_rw = skmap.Reg(self, name="bit_bool_rw", value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=1), acc=skmap.Acc.rw, desc="Flag single")
         self._add_reg_var(self._var_bit_bool_rw)
 
-        self._var_bit_bool_wt = skmap.Reg(self, name='bit_bool_wt', value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=1), acc=skmap.Acc.wt, desc='Flag single')
+        self._var_bit_bool_wt = skmap.Reg(self, name="bit_bool_wt", value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=1), acc=skmap.Acc.wt, desc="Flag single")
         self._add_reg_var(self._var_bit_bool_wt)
 
-        self._var_bit_ro = skmap.Reg(self, name='bit_ro', value_type=skmap.ValueType(kind=skmap.ValueKind.bits, width=1), acc=skmap.Acc.rc, desc='Flag single')
+        self._var_bit_ro = skmap.Reg(self, name="bit_ro", value_type=skmap.ValueType(kind=skmap.ValueKind.bits, width=1), acc=skmap.Acc.rc, desc="Flag single")
         self._add_reg_var(self._var_bit_ro)
 
-        self._var_bit_wt = skmap.Reg(self, name='bit_wt', value_type=skmap.ValueType(kind=skmap.ValueKind.bits, width=1), acc=skmap.Acc.rw, desc='Flag single')
+        self._var_bit_wt = skmap.Reg(self, name="bit_wt", value_type=skmap.ValueType(kind=skmap.ValueKind.bits, width=1), acc=skmap.Acc.rw, desc="Flag single")
         self._add_reg_var(self._var_bit_wt)
 
-        self._var_reg_u32 = skmap.Reg(self, name='reg_u32', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=32), acc=skmap.Acc.rw, desc='32 bit with a value of the recipe')
+        self._var_reg_u32 = skmap.Reg(self, name="reg_u32", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=32), acc=skmap.Acc.rw, desc="32 bit with a value of the recipe")
         self._add_reg_var(self._var_reg_u32)
 
-        self._var_reg_s16 = skmap.Reg(self, name='reg_s16', value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=16), acc=skmap.Acc.rw, desc='negative value of the recipe')
+        self._var_reg_s16 = skmap.Reg(self, name="reg_s16", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=16), acc=skmap.Acc.rw, desc="negative value of the recipe")
         self._add_reg_var(self._var_reg_s16)
 
-        self._var_ctrl_flag_0 = skmap.RFlag(name='ctrl_flag_0', bit=0, ass=skmap.Ass.none, desc='ctrl_flag 0')
-        self._var_ctrl_flag_8 = skmap.RFlag(name='ctrl_flag_8', bit=8, ass=skmap.Ass.none, desc='ctrl_flag 8')
-        self._var_ctrl_flag_16_vec = skmap.RFlag(name='ctrl_flag_16_vec', bit=16, ass=skmap.Ass.none, vec_len=5, desc='ctrl_flag_vec 16')
+        self._var_ctrl_flag_0 = skmap.RFlag(name="ctrl_flag_0", bit=0, ass=skmap.Ass.none, desc="ctrl_flag 0")
+        self._var_ctrl_flag_8 = skmap.RFlag(name="ctrl_flag_8", bit=8, ass=skmap.Ass.none, desc="ctrl_flag 8")
+        self._var_ctrl_flag_16_vec = skmap.RFlag(name="ctrl_flag_16_vec", bit=16, ass=skmap.Ass.none, vec_len=5, desc="ctrl_flag_vec 16")
         flags = [ self._var_ctrl_flag_0,  self._var_ctrl_flag_8,  self._var_ctrl_flag_16_vec, ]
-        self._var_ctrl_flags = skmap.RegFlags(self, name='ctrl_flags', width=21, acc=skmap.Acc.rw, flags=flags, desc='RC flags')
+        self._var_ctrl_flags = skmap.RegFlags(self, name="ctrl_flags", width=21, acc=skmap.Acc.rw, flags=flags, desc="RC flags")
         self._add_reg_var(self._var_ctrl_flags)
 
-        self._var_regs_ro = skmap.RegVec(self, name='regs_ro', value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RO_VAL_W, vec_len=self.RO_LEN), ass=skmap.Ass.debug, acc=skmap.Acc.ro, desc='RO registers')
+        self._var_regs_ro = skmap.RegVec(self, name="regs_ro", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RO_VAL_W, vec_len=self.RO_LEN), ass=skmap.Ass.debug, acc=skmap.Acc.ro, desc="RO registers")
         self._add_reg_var(self._var_regs_ro)
 
-        self._var_regs_rw = skmap.RegVec(self, name='regs_rw', value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RW_VAL_W, vec_len=self.RW_LEN), acc=skmap.Acc.rw, desc='RW registers', v_check=skmap.ValueCheck(lambda v: ((v >= (-1 * self.INT_2)) and (v <= 100)), '((v >= (-1 * 2)) && (v <= 100))', skmap.VType.f), v_convert=skmap.ValueConvert(lambda v: (10 - (v * 10)), lambda v: (((v * -1) + 10) / 10), '(10 - (v * 10))', '(((v * -1) + 10) / 10)', skmap.VType.f), v_type=skmap.VType.f)
+        self._var_regs_rw = skmap.RegVec(self, name="regs_rw", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RW_VAL_W, vec_len=self.RW_LEN), acc=skmap.Acc.rw, desc="RW registers", v_check=skmap.ValueCheck(lambda v: ((v >= (-1 * self.INT_2)) and (v <= 100)), "((v >= (-1 * 2)) && (v <= 100))", skmap.VType.f), v_convert=skmap.ValueConvert(lambda v: (10 - (v * 10)), lambda v: (((v * -1) + 10) / 10), "(10 - (v * 10))", "(((v * -1) + 10) / 10)", skmap.VType.f), v_type=skmap.VType.f)
         self._add_reg_var(self._var_regs_rw)
 
-        self._var_temp = skmap.Reg(self, name='temp', value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=16), acc=skmap.Acc.rw, desc='Temp, float scale', v_check=skmap.ValueCheck(lambda v: ((v >= -1000.0) and (v <= skmap.recipe_functions.ceil((10.1 * self.MEM_RW_LEN)))), '((v >= -1000.0) && (v <= $ceil((10.1 * MEM_RW_LEN))))', skmap.VType.f), v_convert=skmap.ValueConvert(lambda v: (v * self.RO_VAL_W), lambda v: (v / self.RO_VAL_W), '(v * RO_VAL_W)', '(v / RO_VAL_W)', skmap.VType.f), v_type=skmap.VType.f)
+        self._var_temp = skmap.Reg(self, name="temp", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=16), acc=skmap.Acc.rw, desc="Temp, float scale", v_check=skmap.ValueCheck(lambda v: ((v >= -1000.0) and (v <= skmap.recipe_functions.ceil((10.1 * self.MEM_RW_LEN)))), "((v >= -1000.0) && (v <= $ceil((10.1 * MEM_RW_LEN))))", skmap.VType.f), v_convert=skmap.ValueConvert(lambda v: (v * self.RO_VAL_W), lambda v: (v / self.RO_VAL_W), "(v * RO_VAL_W)", "(v / RO_VAL_W)", skmap.VType.f), v_type=skmap.VType.f)
         self._add_reg_var(self._var_temp)
 
-        self._var_regs_wt = skmap.Reg(self, name='regs_wt', value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=5), acc=skmap.Acc.wt, desc='WT registers')
+        self._var_regs_wt = skmap.Reg(self, name="regs_wt", value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=5), acc=skmap.Acc.wt, desc="WT registers")
         self._add_reg_var(self._var_regs_wt)
 
-        self._var_regs_rc = skmap.RegVec(self, name='regs_rc', value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RW_VAL_W, vec_len=self.RW_LEN), acc=skmap.Acc.rc, desc='RC registers')
+        self._var_regs_rc = skmap.RegVec(self, name="regs_rc", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RW_VAL_W, vec_len=self.RW_LEN), acc=skmap.Acc.rc, desc="RC registers")
         self._add_reg_var(self._var_regs_rc)
 
-        self._var_reg_s_rc = skmap.Reg(self, name='reg_s_rc', value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=skmap.recipe_functions.cdiv(self.INT_33, 5)), acc=skmap.Acc.rc, desc='RC registers')
+        self._var_reg_s_rc = skmap.Reg(self, name="reg_s_rc", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=skmap.recipe_functions.cdiv(self.INT_33, 5)), acc=skmap.Acc.rc, desc="RC registers")
         self._add_reg_var(self._var_reg_s_rc)
 
-        self._var_debug_flag0 = skmap.RFlag(name='debug_flag0', bit=0, ass=skmap.Ass.debug, desc='Flag 0')
-        self._var_info_flag1 = skmap.RFlag(name='info_flag1', bit=1, ass=skmap.Ass.info, desc='Flag 1')
-        self._var_warn_flag2 = skmap.RFlag(name='warn_flag2', bit=2, ass=skmap.Ass.warn, desc='Flag 2')
-        self._var_error_flag3 = skmap.RFlag(name='error_flag3', bit=3, ass=skmap.Ass.error, desc='Flag 3')
-        self._var_fatal_flag4 = skmap.RFlag(name='fatal_flag4', bit=4, ass=skmap.Ass.fatal, desc='Flag 4')
-        self._var_debug_flag_vec = skmap.RFlag(name='debug_flag_vec', bit=5, ass=skmap.Ass.debug, vec_len=3, desc='Flag vec')
+        self._var_debug_flag0 = skmap.RFlag(name="debug_flag0", bit=0, ass=skmap.Ass.debug, desc="Flag 0")
+        self._var_info_flag1 = skmap.RFlag(name="info_flag1", bit=1, ass=skmap.Ass.info, desc="Flag 1")
+        self._var_warn_flag2 = skmap.RFlag(name="warn_flag2", bit=2, ass=skmap.Ass.warn, desc="Flag 2")
+        self._var_error_flag3 = skmap.RFlag(name="error_flag3", bit=3, ass=skmap.Ass.error, desc="Flag 3")
+        self._var_fatal_flag4 = skmap.RFlag(name="fatal_flag4", bit=4, ass=skmap.Ass.fatal, desc="Flag 4")
+        self._var_debug_flag_vec = skmap.RFlag(name="debug_flag_vec", bit=5, ass=skmap.Ass.debug, vec_len=3, desc="Flag vec")
         flags = [ self._var_debug_flag0,  self._var_info_flag1,  self._var_warn_flag2,  self._var_error_flag3,  self._var_fatal_flag4,  self._var_debug_flag_vec, ]
-        self._var_flags = skmap.RegFlags(self, name='flags', width=8, acc=skmap.Acc.rc, flags=flags, desc='RC flags')
+        self._var_flags = skmap.RegFlags(self, name="flags", width=8, acc=skmap.Acc.rc, flags=flags, desc="RC flags")
         self._add_reg_var(self._var_flags)
 
-        self._var_mem_rw_ptr = skmap.Reg(self, name='mem_rw_ptr', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=skmap.recipe_functions.clog2(self.MEM_RW_LEN)), acc=skmap.Acc.ro, desc='RO Memory pointer')
+        self._var_mem_rw_ptr = skmap.Reg(self, name="mem_rw_ptr", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=skmap.recipe_functions.clog2(self.MEM_RW_LEN)), acc=skmap.Acc.ro, desc="RO Memory pointer")
         self._add_reg_var(self._var_mem_rw_ptr)
 
     def _init_external_mem(self):
-        assert self.len_external_mem == 2, 'Unexpected number of external mem in fw'
+        assert self.len_external_mem == 2, "Unexpected number of external mem in fw"
         self._mem_mem_rw = self.external_mem_at(0)
-        self._mem_mem_rw.details(name='mem_rw', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=self.MEM_RW_VAL_W, vec_len=self.MEM_RW_LEN), acc=skmap.Acc.rw, desc='RW Memory')
+        self._mem_mem_rw.details(name="mem_rw", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=self.MEM_RW_VAL_W, vec_len=self.MEM_RW_LEN), acc=skmap.Acc.rw, desc="RW Memory")
         self._mem_mem_ro = self.external_mem_at(1)
-        self._mem_mem_ro.details(name='mem_ro', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8, vec_len=(skmap.recipe_functions.cdiv(self.MEM_RO_WIDTH, 8) * (2 ** self.MEM_RO_ADDR_W))), acc=skmap.Acc.ro, desc='RO Memory')
+        self._mem_mem_ro.details(name="mem_ro", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8, vec_len=(skmap.recipe_functions.cdiv(self.MEM_RO_WIDTH, 8) * (2 ** self.MEM_RO_ADDR_W))), acc=skmap.Acc.ro, desc="RO Memory")
 
 skmap.register_Module(RecipeTestBenchModule)

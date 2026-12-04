@@ -26,11 +26,11 @@ module raminf_rply_combine
   parameter bit          WRKR_VEC_LATENCY_EN = 0,
   parameter logic [(WRKR_LEN > 0 ? WRKR_LEN : 1)*8-1:0] WRKR_VEC_LATENCY_FLAT = '0
 ) (
-  input  logic clk_i,
-  input  logic ce_i,
+  input  wire logic                           clk_i,
+  input  wire logic                           ce_i,
 
-  input  Raminf #(RAMINF_DATA_W)::rply_t wrkr_rply_i  [0:WRKR_LEN-1],
-  output Raminf #(RAMINF_DATA_W)::rply_t mstr_rply_o
+  input  wire Raminf #(RAMINF_DATA_W)::rply_t wrkr_rply_i [0:WRKR_LEN-1],
+  output Raminf #(RAMINF_DATA_W)::rply_t      mstr_rply_o
 );
 
   typedef Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_t; // alias, must not shadow the class member name (verilator $bits bug)
@@ -73,7 +73,7 @@ module raminf_rply_combine
       logic [FLAT_W-1:0] wrkr_rply_flat;
       logic [FLAT_W-1:0] matched_wrkr_rply_flat;
       assign wrkr_rply_flat = FLAT_W'(wrkr_rply_i[ii]);
-      raminf_delay_fixed #(
+      delay_const #(
         .DELAY     (DELAY),
         .DATA_W    (FLAT_W)
       ) i_delay_fixed (
@@ -99,7 +99,7 @@ module raminf_rply_combine
   logic [FLAT_W-1:0]          mstr_rply_flat;
   logic                       mstr_rply_en;
 
-  raminf_mux_1hot #(
+  mux_sel_1hot #(
     .DATA_W          (FLAT_W),
     .SRC_LEN         (WRKR_LEN),
     .LATENCY         (LATENCY)

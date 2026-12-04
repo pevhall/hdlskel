@@ -1,47 +1,53 @@
-// raminf_reduce_num_tree.sv
+// reduce_tree_num.sv
 // Replica of the VHDL reduce_num_tree.vhd (fw/lib/vhdl/reduce_num_tree.vhd).
 //
 // Pipelined reduction tree for numbers (add / max / min), same structure as
-// raminf_reduce_bitwise_tree.
+// reduce_tree_bitwise.
+//
+// A general purpose module (it reduces numbers, it knows nothing about the
+// raminf protocol), so it lives in fw/lib/sv and not in fw/lib/sv/raminf. The
+// op enum and the latency model of the VHDL reduce_num_tree_ipkg are still in
+// raminf_pkg.
 
 `default_nettype none
 
-module raminf_reduce_num_tree
+module reduce_tree_num
+  import basic_pkg::*;
   import raminf_pkg::*; #(
   parameter raminf_pkg::raminf_reduce_num_op_t OP = raminf_pkg::RAMINF_RED_NUM_ADD,
   parameter int unsigned NUM_W   = 8,
   parameter int unsigned SRC_LEN = 4,
   parameter int unsigned LATENCY = raminf_pkg::raminf_reduce_num_tree_get_latency(SRC_LEN)
 ) (
-  input  logic clk_i,
-  input  logic ce_i,
+  input  wire logic                    clk_i,
+  input  wire logic                    ce_i,
 
-  input  logic signed [NUM_W-1:0] src_vec_num_i [0:SRC_LEN-1],
-  output logic signed [NUM_W-1:0] dst_num_o
+  input  wire logic signed [NUM_W-1:0] src_vec_num_i [0:SRC_LEN-1],
+  output logic  signed [NUM_W-1:0]     dst_num_o
 );
 
   initial begin
     if (SRC_LEN != 1 && LATENCY == 0)
-      $fatal(1, "raminf_reduce_num_tree: SRC_LEN = %0d requires LATENCY > 0", SRC_LEN);
+      $fatal(1, "reduce_tree_num: SRC_LEN = %0d requires LATENCY > 0", SRC_LEN);
   end
 
   if (SRC_LEN == 1) begin : g_single
     assign dst_num_o = src_vec_num_i[0];
   end else begin : g_tree
 
-    localparam int unsigned OPS_PER_STEP = raminf_pkg::raminf_ceil_root(SRC_LEN, LATENCY);
+    localparam int unsigned OPS_PER_STEP = basic_pkg::ceil_root(SRC_LEN, LATENCY);
 
     logic signed [NUM_W-1:0] z [1:LATENCY][0:SRC_LEN-1];
 
     function automatic int unsigned lvl_len(input int unsigned lvl);
       int unsigned l = SRC_LEN;
-      for (int i = 0; i < int'(lvl); i++) l = raminf_pkg::raminf_ceil_div(l, OPS_PER_STEP);
+      for (int i = 0; i < int'(lvl); i++) l = basic_pkg::ceil_div(l, OPS_PER_STEP);
       return l;
     endfunction
 
     function automatic logic signed [NUM_W-1:0] reduce_step(
-      input int unsigned lvl,
-      input int unsigned r_idx
+  input  int unsigned lvl,
+  input  int unsigned r_idx
     );
       int unsigned pl   = lvl_len(lvl-1);
       int unsigned base = OPS_PER_STEP*r_idx;
@@ -64,7 +70,7 @@ module raminf_reduce_num_tree
 
     always_ff @(posedge clk_i) begin
       if (ce_i) begin
-        // blocking with descending levels (see raminf_reduce_bitwise_tree)
+        // blocking with descending levels (see reduce_tree_bitwise)
         // the level length is stored in a variable: verilator 5.020 miscompiles
         // function calls in loop conditions (the function counter increment is
         // hoisted out of the loop, producing an endless loop in the C++ model)

@@ -642,7 +642,7 @@ def test_generated_module_has_raw_and_converted_functions():
     assert 'def regs_rw_write_idx_cached_raw(self, idx : int, val : int):' in src
 
     # the check text is printed with resolved values
-    assert "'((v % 2) == 0)'" in src
+    assert '"((v % 2) == 0)"' in src
     assert 'v_check=skmap.ValueCheck(' in src
     assert 'v_convert=skmap.ValueConvert(' in src
 

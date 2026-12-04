@@ -16,10 +16,17 @@
 // computed by the geometry functions below: a replica of the vhdl
 // skmap_map_acc_pkg byte placement and of the layout rules the python / c++
 // drivers apply, so the addresses of the generated drivers are exactly these.
+//
+// Like the packages of the library, this module keeps its imports at module
+// scope (IEEE 1800-2017 §26.3, the header list before the #): they reach the
+// ports and parameters above and do not leak into the compilation unit.
+// hdldepends orders the files of a project over these imports, so a file which
+// uses the symbols of basic_pkg / raminf_pkg / skmap_pkg names them here.
 
 `default_nettype none
 
 module test_skmap_tree_module
+  import basic_pkg::*;
   import raminf_pkg::*;
   import skmap_pkg::*; #(
   // skmap geometry and raminf bus (the vhdl generics of the generated module)
@@ -28,7 +35,9 @@ module test_skmap_tree_module
   parameter logic [SKMAP_KIDS_LEN*32==0 ? 31 : SKMAP_KIDS_LEN*32-1:0] SKMAP_KIDS_FLAT = '0,
   parameter int unsigned SKMAP_BYTE_ALIGN       = 1,
   parameter int unsigned RAMINF_ADDR_W          = 16,
-  parameter int unsigned RAMINF_DATA_W          = 32,
+  // no default for the data width, the user of the module gives the width of
+  // the raminf this module hangs on (Raminf::DATA_W has no default either)
+  parameter int unsigned RAMINF_DATA_W,
   parameter int unsigned RAMINF_WREN_W          = RAMINF_DATA_W/8,
   // replica of skmap_module_ipkg.get_RAMFACE_LATENCY: the regs latency and the
   // external memory latencies, plus the reply combine latency
@@ -40,18 +49,18 @@ module test_skmap_tree_module
   //! Tree width
   parameter int unsigned TREE_WIDTH = 0
 ) (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
-  input  logic raminf_ce_i,
-  input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
+  input  wire logic raminf_ce_i,
+  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
   output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o,
   output logic trigger_flags_trigger_o, //! write trigger of trigger_flags
   output logic [5-1:0] trigger_flags_o, //! Trigger asserts
-  input logic flag_debug_i, //! Flag 0
-  input logic flag_info_i, //! Flag 1
-  input logic flag_warn_i, //! Flag 2
-  input logic flag_error_i, //! Flag 3
-  input logic flag_fatal_i //! Flag 4
+  input  wire logic flag_debug_i, //! Flag 0
+  input  wire logic flag_info_i, //! Flag 1
+  input  wire logic flag_warn_i, //! Flag 2
+  input  wire logic flag_error_i, //! Flag 3
+  input  wire logic flag_fatal_i //! Flag 4
 );
 
   // -------------------------------------------------------------------------

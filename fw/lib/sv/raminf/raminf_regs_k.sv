@@ -10,6 +10,7 @@
 `default_nettype none
 
 module raminf_regs_k
+  import basic_pkg::*;
   import raminf_pkg::*; #(
   parameter int unsigned BASE_ADDR       = 0,
   parameter int unsigned RAMINF_ADDR_W   = 16,
@@ -21,10 +22,10 @@ module raminf_regs_k
   parameter int unsigned REGS_LEN        = 1,
   parameter logic [REGS_LEN*REGS_DATA_W-1:0] REGS_K_FLAT = '0
 ) (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
-  input  logic raminf_ce_i,
-  input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
+  input  wire logic raminf_ce_i,
+  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
   output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o
 );
 
@@ -32,8 +33,8 @@ module raminf_regs_k
   // minimum of 1: a 1 entry bank has ceil_log2(1) = 0 address bits, a zero
   // width packed range is not legal system verilog (the vhdl tolerates the
   // empty range), the single bit of a 1 entry bank carries the address 0
-  localparam int unsigned LOCAL_RAMINF_ADDR_W = (raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH) < 1)
-                                                ? 1 : raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH);
+  localparam int unsigned LOCAL_RAMINF_ADDR_W = (basic_pkg::ceil_log2(LOCAL_RAMINF_DEPTH) < 1)
+                                                ? 1 : basic_pkg::ceil_log2(LOCAL_RAMINF_DEPTH);
   localparam int unsigned REG_PER_RAMINF      = RAMINF_DATA_W / REGS_DATA_W;
 
   typedef Raminf #(RAMINF_DATA_W, LOCAL_RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t local_rqst_t;

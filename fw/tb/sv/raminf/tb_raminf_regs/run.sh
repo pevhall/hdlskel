@@ -10,6 +10,7 @@ set -eu
 cd "$(dirname "$0")" || exit 1
 ROOT=../../../../../
 
+LIB_SV=$ROOT/fw/lib/sv
 LIB=$ROOT/fw/lib/sv/raminf
 TOP=tb_raminf_regs
 
@@ -24,11 +25,12 @@ VERILATOR_ARGS="
   -Wno-DECLFILENAME
   -Wno-MULTIDRIVEN
   --top-module $TOP
+  $LIB_SV/pkg/basic_pkg.sv
   $LIB/raminf_pkg.sv
-  $LIB/raminf_delay_fixed.sv
-  $LIB/raminf_reduce_bitwise_tree.sv
-  $LIB/raminf_reduce_num_tree.sv
-  $LIB/raminf_mux_1hot.sv
+  $LIB_SV/delay_const.sv
+  $LIB_SV/reduce_tree_bitwise.sv
+  $LIB_SV/reduce_tree_num.sv
+  $LIB_SV/mux_sel_1hot.sv
   $LIB/raminf_rqst_local_decode.sv
   $LIB/raminf_map_local.sv
   $LIB/raminf_regs_k.sv

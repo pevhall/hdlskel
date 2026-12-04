@@ -28,12 +28,13 @@
 `default_nettype none
 
 module tb_skmap_unit
+  import basic_pkg::*;
   import raminf_pkg::*;
   import skmap_pkg::*; #(
   parameter int unsigned RAMINF_DATA_W = 32
 ) (
-  input logic clk_i,
-  input logic rst_n_i
+  input  wire logic clk_i,
+  input  wire logic rst_n_i
 );
 
   // -------------------------------------------------------------------------
@@ -98,7 +99,7 @@ module tb_skmap_unit
   // -------------------------------------------------------------------------
   // clock and bus
   // -------------------------------------------------------------------------
-  wire clk;
+  logic clk;
   assign clk = clk_i;
 
   logic         raminf_ce = 1'b1;
@@ -195,8 +196,8 @@ module tb_skmap_unit
     txn_cur    <= txn;
     ph_cnt     <= 0;
     slv_word   <= 0;
-    ph_rd_cycs <= raminf_pkg::raminf_ceil_div(rd_w_bits, RAMINF_DATA_W);
-    ph_len     <= raminf_pkg::raminf_ceil_div(rd_w_bits, RAMINF_DATA_W) + LATENCY;
+    ph_rd_cycs <= basic_pkg::ceil_div(rd_w_bits, RAMINF_DATA_W);
+    ph_len     <= basic_pkg::ceil_div(rd_w_bits, RAMINF_DATA_W) + LATENCY;
     ph_addr    <= addr_i;
     rd_words   <= rd_w_bits / WORD_W;
     rd_data_v  <= '0;
@@ -209,7 +210,7 @@ module tb_skmap_unit
   task automatic start_wr(input int unsigned addr_i, input logic [RD_W-1:0] slv_i, input int unsigned wr_bits);
     phase      <= PH_WR;
     ph_cnt     <= 0;
-    ph_len     <= raminf_pkg::raminf_ceil_div(wr_bits, RAMINF_DATA_W);
+    ph_len     <= basic_pkg::ceil_div(wr_bits, RAMINF_DATA_W);
     ph_addr    <= addr_i;
     wr_w_bits  <= wr_bits;
     wr_data_v  <= slv_i;

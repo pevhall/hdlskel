@@ -34,6 +34,7 @@
 `default_nettype none
 
 module tb_skmap_recipe_cocotb_top
+  import basic_pkg::*;
   import raminf_pkg::*;
   import skmap_pkg::*; #(
   // the raminf bus (the RAMFACE_* generics of the vhdl testbench)
@@ -71,16 +72,16 @@ module tb_skmap_recipe_cocotb_top
   // recipe, its k type is s{$cdiv(INT_33,5)})
   parameter int unsigned INT_33                 = 33
 ) (
-  input  logic clk_i,
-  input  logic raminf_ce_i,
+  input  wire logic clk_i,
+  input  wire logic raminf_ce_i,
 
   // raminf request (the plain signal view of Raminf::rqst_t, the python shim
   // presents it to the test as the record dut.ramface_rqst_i, addr counts
   // RAMFACE_DATA_W/8 sized words)
-  input  logic                        raminf_rqst_vld_i,
-  input  logic [RAMFACE_ADDR_W-1:0]   raminf_rqst_addr_i,
-  input  logic [RAMFACE_WREN_W-1:0]   raminf_rqst_wren_i,
-  input  logic [RAMFACE_DATA_W-1:0]   raminf_rqst_data_i,
+  input  wire logic                        raminf_rqst_vld_i,
+  input  wire logic [RAMFACE_ADDR_W-1:0]   raminf_rqst_addr_i,
+  input  wire logic [RAMFACE_WREN_W-1:0]   raminf_rqst_wren_i,
+  input  wire logic [RAMFACE_DATA_W-1:0]   raminf_rqst_data_i,
   // raminf reply (the plain signal view of Raminf::rply_t, the record
   // dut.ramface_rply_o of the test)
   output logic                        raminf_rply_vld_o,
@@ -91,35 +92,35 @@ module tb_skmap_recipe_cocotb_top
   // dut.mem_rw_rply_i of the test, the loopback ram of the cocotb
   // reg_loopback process drives the reply and samples the request)
   output logic                                    mem_rw_rqst_vld_o,
-  output logic [raminf_pkg::raminf_ceil_log2(MEM_RW_LEN)-1:0] mem_rw_rqst_addr_o,
+  output logic [basic_pkg::ceil_log2(MEM_RW_LEN)-1:0] mem_rw_rqst_addr_o,
   output logic [MEM_RW_VAL_W/8-1:0]               mem_rw_rqst_wren_o,
   output logic [MEM_RW_VAL_W-1:0]                 mem_rw_rqst_data_o,
-  input  logic                                    mem_rw_rply_vld_i,
-  input  logic                                    mem_rw_rply_error_i,
-  input  logic [MEM_RW_VAL_W-1:0]                 mem_rw_rply_data_i,
+  input  wire logic                                    mem_rw_rply_vld_i,
+  input  wire logic                                    mem_rw_rply_error_i,
+  input  wire logic [MEM_RW_VAL_W-1:0]                 mem_rw_rply_data_i,
 
   // external memory ro face (the rqst_ro_t has no wren / data, the request is
   // the read strobe of the map)
   output logic                                    mem_ro_rqst_vld_o,
   output logic [MEM_RO_ADDR_W-1:0]                mem_ro_rqst_addr_o,
-  input  logic                                    mem_ro_rply_vld_i,
-  input  logic                                    mem_ro_rply_error_i,
-  input  logic [MEM_RO_WIDTH-1:0]                 mem_ro_rply_data_i,
+  input  wire logic                                    mem_ro_rply_vld_i,
+  input  wire logic                                    mem_ro_rply_error_i,
+  input  wire logic [MEM_RO_WIDTH-1:0]                 mem_ro_rply_data_i,
 
   // the design side (the signals the cocotb test drives on dut)
-  input  logic                                    bit_bool_rc_i,
-  input  logic                                    bit_ro_i,
+  input  wire logic                                    bit_bool_rc_i,
+  input  wire logic                                    bit_ro_i,
   // unpacked lane arrays, see the comment at the top of the file
-  input  logic [RO_VAL_W-1:0]                     regs_ro_i [RO_LEN==0 ? 1 : RO_LEN],
-  input  logic [RW_VAL_W-1:0]                     regs_rc_i [RW_LEN==0 ? 1 : RW_LEN],
-  input  logic [raminf_pkg::raminf_ceil_div(INT_33, 5)-1:0] reg_s_rc_i,
-  input  logic                                    debug_flag0_i,
-  input  logic                                    info_flag1_i,
-  input  logic                                    warn_flag2_i,
-  input  logic                                    error_flag3_i,
-  input  logic                                    fatal_flag4_i,
-  input  logic [3-1:0]                            debug_flag_vec_i,
-  input  logic [raminf_pkg::raminf_ceil_log2(MEM_RW_LEN)-1:0] mem_rw_ptr_i,
+  input  wire logic [RO_VAL_W-1:0]                     regs_ro_i [RO_LEN==0 ? 1 : RO_LEN],
+  input  wire logic [RW_VAL_W-1:0]                     regs_rc_i [RW_LEN==0 ? 1 : RW_LEN],
+  input  wire logic [basic_pkg::ceil_div(INT_33, 5)-1:0] reg_s_rc_i,
+  input  wire logic                                    debug_flag0_i,
+  input  wire logic                                    info_flag1_i,
+  input  wire logic                                    warn_flag2_i,
+  input  wire logic                                    error_flag3_i,
+  input  wire logic                                    fatal_flag4_i,
+  input  wire logic [3-1:0]                            debug_flag_vec_i,
+  input  wire logic [basic_pkg::ceil_log2(MEM_RW_LEN)-1:0] mem_rw_ptr_i,
 
   // the wt trigger of regs_wt and its value (the reg_loopback process of the
   // test replays the written value on the five design flags)
@@ -157,7 +158,7 @@ module tb_skmap_recipe_cocotb_top
   // the memory structs (the module drives the request structs, the plain
   // output signals are the record view of the test, the reply inputs come
   // back from the loopback rams of the test)
-  typedef Raminf #(MEM_RW_VAL_W, raminf_pkg::raminf_ceil_log2(MEM_RW_LEN), MEM_RW_VAL_W/8)::rqst_t    mem_rw_rqst_t;
+  typedef Raminf #(MEM_RW_VAL_W, basic_pkg::ceil_log2(MEM_RW_LEN), MEM_RW_VAL_W/8)::rqst_t    mem_rw_rqst_t;
   typedef Raminf #(MEM_RO_WIDTH,  MEM_RO_ADDR_W,  MEM_RO_WIDTH/8)::rqst_ro_t                          mem_ro_rqst_t;
   typedef Raminf #(MEM_RW_VAL_W)::rply_t                                                              mem_rw_rply_t;
   typedef Raminf #(MEM_RO_WIDTH)::rply_t                                                              mem_ro_rply_t;

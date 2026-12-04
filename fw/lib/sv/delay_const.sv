@@ -1,18 +1,21 @@
-// raminf_delay_fixed.sv
+// delay_const.sv
 // Replica of the VHDL delay_fixed.vhd (fw/lib/vhdl/delay_fixed.vhd).
 // DELAY register stages (gated by ce_i) of a DATA_W wide word.
+//
+// A general purpose module (it knows nothing about the raminf protocol), so it
+// lives in fw/lib/sv and not in fw/lib/sv/raminf.
 
 `default_nettype none
 
-module raminf_delay_fixed #(
+module delay_const #(
   parameter int unsigned DELAY  = 0,
   parameter int unsigned DATA_W = 1
 ) (
-  input  logic clk_i,
-  input  logic ce_i,
+  input  wire logic              clk_i,
+  input  wire logic              ce_i,
 
-  input  logic [DATA_W-1:0] src_data_i,
-  output logic [DATA_W-1:0] dst_data_o
+  input  wire logic [DATA_W-1:0] src_data_i,
+  output logic  [DATA_W-1:0]     dst_data_o
 );
 
   if (DELAY == 0) begin : g_pass

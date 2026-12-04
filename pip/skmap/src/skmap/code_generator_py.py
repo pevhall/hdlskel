@@ -11,6 +11,17 @@ from . import code_generator_sw_common as common
 
 Sw = common.Sw
 
+def py_str(s) -> str:
+    """A python string literal of `s` for the generated module (" as quote character).
+
+    Every string the generated module holds comes through here, the text of a
+    recipe (a name, a desc, the source of a v_check) is escaped so that a quote
+    of either kind in it cannot end the literal.
+    """
+    s = str(s)
+    s = s.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+    return '"' + s + '"'
+
 def name_to_ipkg(name : str) -> str:
     return "self."+name
 def name_to_reg_k(name : str) -> str:
@@ -143,7 +154,7 @@ def value_check_str_py(reg : RecipeReg) -> str:
     if reg.v_check is None:
         return ''
     return (f", v_check=skmap.ValueCheck(lambda v: {to_python_source(reg.v_check)},"
-            f" {reg.v_check_str!r}, skmap.VType.{reg.v_type.value})")
+            f" {py_str(reg.v_check_str)}, skmap.VType.{reg.v_type.value})")
 
 def value_convert_str_py(reg : RecipeReg) -> str:
     """The `v_convert=skmap.ValueConvert(...)` ctor argument, '' when there is none.
@@ -157,7 +168,7 @@ def value_convert_str_py(reg : RecipeReg) -> str:
         return ''
     return (f", v_convert=skmap.ValueConvert(lambda v: {to_python_source(reg.v_convert_wr)},"
             f" lambda v: {to_python_source(reg.v_convert_rd)},"
-            f" {reg.v_convert_wr_str!r}, {reg.v_convert_rd_str!r}, skmap.VType.{reg.v_type.value})"
+            f" {py_str(reg.v_convert_wr_str)}, {py_str(reg.v_convert_rd_str)}, skmap.VType.{reg.v_type.value})"
             f", v_type=skmap.VType.{reg.v_type.value}")
 
 def value_user_type_str_py(reg : RecipeReg, ignore_vec : bool = False) -> str:
@@ -185,10 +196,7 @@ def all_ipkg_value_parameters_str(ipkgv : RecipeIpkg) -> str:
     t_str = value_ret_type_str(ipkgv.t)
     value = ipkgv.value
     if ipkgv.t.kind == ValueKind.char:
-        if ipkgv.t.is_vec:
-            value = f'"{value}"'
-        else:
-            value = f"'{value}'"
+        value = py_str(value)
     else:
         value = to_python_source(value)
 
@@ -394,7 +402,7 @@ def all_reg_value_functions_str_is_flag(reg : RecipeReg) -> str:
 
         s += f'    @property\n'
         s += f'    def {f.name}_inst(self) -> skmap.RFlag:\n'
-        s += f'        "{f.desc}"\n'
+        s += f'        {py_str(f.desc)}\n'
         s += f'        return {f_name}\n'
         if f.vec_len != None:
             t_str = 'list[bool]'
@@ -516,11 +524,11 @@ class {recipe.sw_module}(skmap.Module):
 
     @classmethod
     def name(cls) -> str:
-        return "{recipe.name}";
+        return {py_str(recipe.name)};
 
     @classmethod
     def id(cls) -> str:
-        return "{recipe.id}"
+        return {py_str(recipe.id)}
 
     @classmethod
     def version(cls) -> int:
@@ -544,7 +552,7 @@ class {recipe.sw_module}(skmap.Module):
 
     @classmethod
     def skmap_ver_str(cls) -> str:
-        return \"{SKMAP_VER_STR}\"\n\n""")
+        return {py_str(SKMAP_VER_STR)}\n\n""")
 
         for ipkgv in recipe.ipkg:
             py_f.write(all_ipkg_value_parameters_str(ipkgv))
@@ -570,16 +578,16 @@ class {recipe.sw_module}(skmap.Module):
                 for f in kv.flags:
                     vec_len_param = '' if f.vec_len is None else f' vec_len={to_python_source(f.vec_len)},'
                     bit = to_python_source(f.bit)
-                    py_f.write(f"        {name_to_reg_k(f.name)} = skmap.RFlagK(name='{f.name}', bit={bit}, ass=skmap.Ass.{f.ass.to_str()},{vec_len_param} desc='{f.desc}')\n")
+                    py_f.write(f"        {name_to_reg_k(f.name)} = skmap.RFlagK(name={py_str(f.name)}, bit={bit}, ass=skmap.Ass.{f.ass.to_str()},{vec_len_param} desc={py_str(f.desc)})\n")
                 py_f.write("        flags = [")
                 for f in kv.flags: py_f.write(f" {name_to_reg_k(f.name)}, ")
                 py_f.write("]\n")
                 width = to_python_source(kv.t.width)
-                py_f.write(f"        {name_k} = skmap.RegFlagsK(self, name='{kv.name}', width={width}, flags=flags, desc='{kv.desc}')\n")
+                py_f.write(f"        {name_k} = skmap.RegFlagsK(self, name={py_str(kv.name)}, width={width}, flags=flags, desc={py_str(kv.desc)})\n")
             else:
                 t_str = value_type_str(kv.t)
                 reg_type = 'RegVecK' if kv.t.is_vec else 'RegK'
-                py_f.write(f"        {name_k} = skmap.{reg_type}(self, name='{kv.name}', value_type={t_str}, desc='{kv.desc}'{value_check_str_py(kv)})\n")
+                py_f.write(f"        {name_k} = skmap.{reg_type}(self, name={py_str(kv.name)}, value_type={t_str}, desc={py_str(kv.desc)}{value_check_str_py(kv)})\n")
             py_f.write(f"        self._add_reg_k({name_k})\n\n")
 
         py_f.write("""    def _init_reg_map_var(self):\n""")
@@ -593,12 +601,12 @@ class {recipe.sw_module}(skmap.Module):
                 for f in varv.flags:
                     vec_len_param = '' if f.vec_len is None else f' vec_len={to_python_source(f.vec_len)},'
                     bit = to_python_source(f.bit)
-                    py_f.write(f"        {name_to_reg_var(f.name)} = skmap.RFlag(name='{f.name}', bit={bit}, ass=skmap.Ass.{f.ass.to_str()},{vec_len_param} desc='{f.desc}')\n")
+                    py_f.write(f"        {name_to_reg_var(f.name)} = skmap.RFlag(name={py_str(f.name)}, bit={bit}, ass=skmap.Ass.{f.ass.to_str()},{vec_len_param} desc={py_str(f.desc)})\n")
                 py_f.write("        flags = [")
                 for f in varv.flags: py_f.write(f" {name_to_reg_var(f.name)}, ")
                 py_f.write("]\n")
                 w = to_python_source(varv.t.width)
-                py_f.write(f"        {name_var} = skmap.RegFlags(self, name='{varv.name}', width={w}, acc=skmap.Acc.{varv.acc}, flags=flags, desc='{varv.desc}')\n")
+                py_f.write(f"        {name_var} = skmap.RegFlags(self, name={py_str(varv.name)}, width={w}, acc=skmap.Acc.{varv.acc}, flags=flags, desc={py_str(varv.desc)})\n")
             else:
                 ass_str = ''
                 if varv.ass != Ass.none:
@@ -606,16 +614,16 @@ class {recipe.sw_module}(skmap.Module):
 
                 t_str = value_type_str(varv.t)
                 reg_type = 'RegVec' if varv.t.is_vec else 'Reg'
-                py_f.write(f"        {name_var} = skmap.{reg_type}(self, name='{varv.name}', value_type={t_str}{ass_str}, acc=skmap.Acc.{varv.acc}, desc='{varv.desc}'{value_check_str_py(varv)}{value_convert_str_py(varv)})\n")
+                py_f.write(f"        {name_var} = skmap.{reg_type}(self, name={py_str(varv.name)}, value_type={t_str}{ass_str}, acc=skmap.Acc.{varv.acc}, desc={py_str(varv.desc)}{value_check_str_py(varv)}{value_convert_str_py(varv)})\n")
             py_f.write(f"        self._add_reg_var({name_var})\n\n")
 
         py_f.write("    def _init_external_mem(self):\n")
-        py_f.write(f"        assert self.len_external_mem == {len(recipe.mem)}, 'Unexpected number of external mem in fw'\n")
+        py_f.write(f"        assert self.len_external_mem == {len(recipe.mem)}, {py_str('Unexpected number of external mem in fw')}\n")
         for ii, memv in enumerate(recipe.mem):
             name_mem = name_to_ext_mem(memv.name)
             t_str = value_type_str(memv.t)
             py_f.write(f"        {name_mem} = self.external_mem_at({ii})\n")
-            py_f.write(f"        {name_mem}.details(name='{memv.name}', value_type={t_str}, acc=skmap.Acc.{memv.acc}, desc='{memv.desc}')\n")
+            py_f.write(f"        {name_mem}.details(name={py_str(memv.name)}, value_type={t_str}, acc=skmap.Acc.{memv.acc}, desc={py_str(memv.desc)})\n")
         if len(recipe.mem) > 0:
             py_f.write('\n')
         py_f.write(f"skmap.register_Module({recipe.sw_module})\n")

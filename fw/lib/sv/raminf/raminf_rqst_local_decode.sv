@@ -9,18 +9,19 @@
 `default_nettype none
 
 module raminf_rqst_local_decode
+  import basic_pkg::*;
   import raminf_pkg::*; #(
   parameter int unsigned BASE_ADDR           = 0,
   parameter int unsigned RAMINF_ADDR_W       = 16,
   parameter int unsigned RAMINF_DATA_W       = 64,
   parameter int unsigned RAMINF_WREN_W       = RAMINF_DATA_W/8,
   parameter int unsigned LOCAL_RAMINF_DEPTH  = 1,
-  parameter int unsigned LOCAL_RAMINF_ADDR_W = raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH)
+  parameter int unsigned LOCAL_RAMINF_ADDR_W = basic_pkg::ceil_log2(LOCAL_RAMINF_DEPTH)
 ) (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
-  input  logic raminf_ce_i,
-  input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W,      RAMINF_WREN_W)::rqst_t raminf_rqst_i,
+  input  wire logic raminf_ce_i,
+  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W,      RAMINF_WREN_W)::rqst_t raminf_rqst_i,
   output Raminf #(RAMINF_DATA_W, LOCAL_RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t local_raminf_rqst_o,
   output logic local_raminf_rqst_en_wr_o,
   output logic local_raminf_rqst_en_rd_o
@@ -35,9 +36,9 @@ module raminf_rqst_local_decode
   logic        local_rqst_rd   = 1'b0;
 
   initial begin
-    if (raminf_pkg::raminf_ceil_log2(BASE_ADDR + LOCAL_RAMINF_DEPTH) > RAMINF_ADDR_W) begin
+    if (basic_pkg::ceil_log2(BASE_ADDR + LOCAL_RAMINF_DEPTH) > RAMINF_ADDR_W) begin
       $fatal(1, "RAMINF_ADDR_W too small need %0d but only have %0d",
-        raminf_pkg::raminf_ceil_log2(BASE_ADDR + LOCAL_RAMINF_DEPTH), RAMINF_ADDR_W);
+        basic_pkg::ceil_log2(BASE_ADDR + LOCAL_RAMINF_DEPTH), RAMINF_ADDR_W);
     end
   end
 

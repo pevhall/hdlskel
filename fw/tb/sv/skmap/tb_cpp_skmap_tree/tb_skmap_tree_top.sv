@@ -51,22 +51,22 @@ module tb_skmap_tree_top
   // RAMFACE_LATENCY_COMBINE constant, the difference of the two above)
   parameter int unsigned RAMINF_LATENCY_COMBINE = RAMINF_LATENCY - RAMINF_LATENCY_MODULE
 ) (
-  input  logic clk_i,
+  input  wire logic                     clk_i,
   // register face enable (the ramface_ce_i of the vhdl top, which forwards it
   // to every module and to the reply combine; the vhdl defaults it to '1', a
   // system verilog port has no default so tb_main.cpp drives it)
-  input  logic                        raminf_ce_i,
+  input  wire logic                     raminf_ce_i,
 
   // raminf request (the plain signal view of Raminf::rqst_t, driven by
   // tb_main.cpp, addr counts RAMINF_DATA_W/8 sized words)
-  input  logic                        raminf_rqst_vld_i,
-  input  logic [RAMINF_ADDR_W-1:0]    raminf_rqst_addr_i,
-  input  logic [RAMINF_WREN_W-1:0]    raminf_rqst_wren_i,
-  input  logic [RAMINF_DATA_W-1:0]    raminf_rqst_data_i,
+  input  wire logic                     raminf_rqst_vld_i,
+  input  wire logic [RAMINF_ADDR_W-1:0] raminf_rqst_addr_i,
+  input  wire logic [RAMINF_WREN_W-1:0] raminf_rqst_wren_i,
+  input  wire logic [RAMINF_DATA_W-1:0] raminf_rqst_data_i,
   // raminf reply (the plain signal view of Raminf::rply_t)
-  output logic                        raminf_rply_vld_o,
-  output logic                        raminf_rply_error_o,
-  output logic [RAMINF_DATA_W-1:0]    raminf_rply_data_o
+  output logic                          raminf_rply_vld_o,
+  output logic                          raminf_rply_error_o,
+  output logic [RAMINF_DATA_W-1:0]      raminf_rply_data_o
 );
 
   typedef Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_t;

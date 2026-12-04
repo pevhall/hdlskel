@@ -16,10 +16,17 @@
 // computed by the geometry functions below: a replica of the vhdl
 // skmap_map_acc_pkg byte placement and of the layout rules the python / c++
 // drivers apply, so the addresses of the generated drivers are exactly these.
+//
+// Like the packages of the library, this module keeps its imports at module
+// scope (IEEE 1800-2017 §26.3, the header list before the #): they reach the
+// ports and parameters above and do not leak into the compilation unit.
+// hdldepends orders the files of a project over these imports, so a file which
+// uses the symbols of basic_pkg / raminf_pkg / skmap_pkg names them here.
 
 `default_nettype none
 
 module recipe_test_bench_module
+  import basic_pkg::*;
   import raminf_pkg::*;
   import skmap_pkg::*; #(
   // skmap geometry and raminf bus (the vhdl generics of the generated module)
@@ -28,7 +35,9 @@ module recipe_test_bench_module
   parameter logic [SKMAP_KIDS_LEN*32==0 ? 31 : SKMAP_KIDS_LEN*32-1:0] SKMAP_KIDS_FLAT = '0,
   parameter int unsigned SKMAP_BYTE_ALIGN       = 1,
   parameter int unsigned RAMINF_ADDR_W          = 16,
-  parameter int unsigned RAMINF_DATA_W          = 32,
+  // no default for the data width, the user of the module gives the width of
+  // the raminf this module hangs on (Raminf::DATA_W has no default either)
+  parameter int unsigned RAMINF_DATA_W,
   parameter int unsigned RAMINF_WREN_W          = RAMINF_DATA_W/8,
   // replica of skmap_module_ipkg.get_RAMFACE_LATENCY: the regs latency and the
   // external memory latencies, plus the reply combine latency
@@ -40,7 +49,7 @@ module recipe_test_bench_module
   parameter int INT_16 = (INT_2 * 8),
   parameter int INT_11 = 11,
   parameter int INT_33 = (INT_11 * 3),
-  parameter int INT_TEST = raminf_pkg::raminf_ceil_log2((INT_11 + raminf_pkg::raminf_ceil_div(((1 + (INT_11 * 3)) - 2), INT_2))),
+  parameter int INT_TEST = basic_pkg::ceil_log2((INT_11 + basic_pkg::ceil_div(((1 + (INT_11 * 3)) - 2), INT_2))),
   // RW mutliple
   parameter int RW_MULT = 2,
   //! RO length
@@ -72,44 +81,44 @@ module recipe_test_bench_module
   //! regs_wt init value
   parameter int REGS_WT_INIT = 0
 ) (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
-  input  logic raminf_ce_i,
-  input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
+  input  wire logic raminf_ce_i,
+  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
   output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o,
   output logic bit_bool_rc_clear_o, //! read strobe (clears bit_bool_rc)
-  input logic bit_bool_rc_i, //! Flag single
+  input  wire logic bit_bool_rc_i, //! Flag single
   output logic bit_bool_rw_o, //! Flag single
   output logic bit_bool_wt_trigger_o, //! write trigger of bit_bool_wt
   output logic bit_bool_wt_o, //! Flag single
   output logic bit_ro_clear_o, //! read strobe (clears bit_ro)
-  input logic bit_ro_i, //! Flag single
+  input  wire logic bit_ro_i, //! Flag single
   output logic bit_wt_o, //! Flag single
   output logic [32-1:0] reg_u32_o, //! 32 bit with a value of the recipe
   output logic [16-1:0] reg_s16_o, //! negative value of the recipe
   output logic ctrl_flag_0_o, //! ctrl_flag 0
   output logic ctrl_flag_8_o, //! ctrl_flag 8
   output logic [5-1:0] ctrl_flag_16_vec_o, //! ctrl_flag_vec 16
-  input logic [RO_LEN-1:0][RO_VAL_W-1:0] regs_ro_i, //! RO registers
+  input  wire logic [RO_LEN-1:0][RO_VAL_W-1:0] regs_ro_i, //! RO registers
   output logic [RW_LEN-1:0][RW_VAL_W-1:0] regs_rw_o, //! RW registers
   output logic [16-1:0] temp_o, //! Temp, float scale
   output logic regs_wt_trigger_o, //! write trigger of regs_wt
   output logic [5-1:0] regs_wt_o, //! WT registers
   output logic [RW_LEN-1:0] regs_rc_clear_o, //! read strobe (clears regs_rc)
-  input logic [RW_LEN-1:0][RW_VAL_W-1:0] regs_rc_i, //! RC registers
+  input  wire logic [RW_LEN-1:0][RW_VAL_W-1:0] regs_rc_i, //! RC registers
   output logic reg_s_rc_clear_o, //! read strobe (clears reg_s_rc)
-  input logic [raminf_pkg::raminf_ceil_div(INT_33, 5)-1:0] reg_s_rc_i, //! RC registers
-  input logic debug_flag0_i, //! Flag 0
-  input logic info_flag1_i, //! Flag 1
-  input logic warn_flag2_i, //! Flag 2
-  input logic error_flag3_i, //! Flag 3
-  input logic fatal_flag4_i, //! Flag 4
-  input logic [3-1:0] debug_flag_vec_i, //! Flag vec
-  input logic [raminf_pkg::raminf_ceil_log2(MEM_RW_LEN)-1:0] mem_rw_ptr_i, //! RO Memory pointer
-  output Raminf #(MEM_RW_VAL_W, ((MEM_RW_LEN) <= 1 ? 1 : raminf_pkg::raminf_ceil_log2(MEM_RW_LEN)), MEM_RW_VAL_W/8)::rqst_t mem_rw_rqst_o, //! mem_rw request (RW Memory)
-  input  Raminf #(MEM_RW_VAL_W)::rply_t mem_rw_rply_i, //! mem_rw reply
-  output Raminf #(MEM_RO_WIDTH, (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : raminf_pkg::raminf_ceil_log2((2 ** MEM_RO_ADDR_W))), MEM_RO_WIDTH/8)::rqst_ro_t mem_ro_rqst_o, //! mem_ro request (RO Memory)
-  input  Raminf #(MEM_RO_WIDTH)::rply_t mem_ro_rply_i //! mem_ro reply
+  input  wire logic [basic_pkg::ceil_div(INT_33, 5)-1:0] reg_s_rc_i, //! RC registers
+  input  wire logic debug_flag0_i, //! Flag 0
+  input  wire logic info_flag1_i, //! Flag 1
+  input  wire logic warn_flag2_i, //! Flag 2
+  input  wire logic error_flag3_i, //! Flag 3
+  input  wire logic fatal_flag4_i, //! Flag 4
+  input  wire logic [3-1:0] debug_flag_vec_i, //! Flag vec
+  input  wire logic [basic_pkg::ceil_log2(MEM_RW_LEN)-1:0] mem_rw_ptr_i, //! RO Memory pointer
+  output Raminf #(MEM_RW_VAL_W, ((MEM_RW_LEN) <= 1 ? 1 : basic_pkg::ceil_log2(MEM_RW_LEN)), MEM_RW_VAL_W/8)::rqst_t mem_rw_rqst_o, //! mem_rw request (RW Memory)
+  input  wire Raminf #(MEM_RW_VAL_W)::rply_t mem_rw_rply_i, //! mem_rw reply
+  output Raminf #(MEM_RO_WIDTH, (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : basic_pkg::ceil_log2((2 ** MEM_RO_ADDR_W))), MEM_RO_WIDTH/8)::rqst_ro_t mem_ro_rqst_o, //! mem_ro request (RO Memory)
+  input  wire Raminf #(MEM_RO_WIDTH)::rply_t mem_ro_rply_i //! mem_ro reply
 );
 
   // -------------------------------------------------------------------------
@@ -276,13 +285,13 @@ module recipe_test_bench_module
   // mem_rw: RW Memory
   localparam int unsigned EXT_MEM0_DEPTH   = MEM_RW_LEN;
   localparam int unsigned EXT_MEM0_DATA_W  = MEM_RW_VAL_W;
-  localparam int unsigned EXT_MEM0_ADDR_W  = ((MEM_RW_LEN) <= 1 ? 1 : raminf_pkg::raminf_ceil_log2(MEM_RW_LEN));
+  localparam int unsigned EXT_MEM0_ADDR_W  = ((MEM_RW_LEN) <= 1 ? 1 : basic_pkg::ceil_log2(MEM_RW_LEN));
   localparam int unsigned EXT_MEM0_LATENCY = MEM_RW_LATENCY;
   localparam int unsigned EXT_MEM0_SIZE    = EXT_MEM0_DATA_W/8*EXT_MEM0_DEPTH;
   // mem_ro: RO Memory
   localparam int unsigned EXT_MEM1_DEPTH   = (2 ** MEM_RO_ADDR_W);
   localparam int unsigned EXT_MEM1_DATA_W  = MEM_RO_WIDTH;
-  localparam int unsigned EXT_MEM1_ADDR_W  = (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : raminf_pkg::raminf_ceil_log2((2 ** MEM_RO_ADDR_W)));
+  localparam int unsigned EXT_MEM1_ADDR_W  = (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : basic_pkg::ceil_log2((2 ** MEM_RO_ADDR_W)));
   localparam int unsigned EXT_MEM1_LATENCY = MEM_RO_LATENCY;
   localparam int unsigned EXT_MEM1_SIZE    = EXT_MEM1_DATA_W/8*EXT_MEM1_DEPTH;
   localparam int unsigned EXT_MEM_LEN          = 2;
@@ -326,12 +335,12 @@ module recipe_test_bench_module
   localparam int unsigned PRIV_VAR_BI_12 = priv_byte_next(PRIV_VAR_BI_11, 5, 1, priv_align_var(5)); // after regs_wt
   localparam int unsigned PRIV_VAR_START_regs_rc = priv_byte_start(PRIV_VAR_BI_12, priv_align_var(RW_VAL_W)); // regs_rc
   localparam int unsigned PRIV_VAR_BI_13 = priv_byte_next(PRIV_VAR_BI_12, RW_VAL_W, RW_LEN, priv_align_var(RW_VAL_W)); // after regs_rc
-  localparam int unsigned PRIV_VAR_START_reg_s_rc = priv_byte_start(PRIV_VAR_BI_13, priv_align_var(raminf_pkg::raminf_ceil_div(INT_33, 5))); // reg_s_rc
-  localparam int unsigned PRIV_VAR_BI_14 = priv_byte_next(PRIV_VAR_BI_13, raminf_pkg::raminf_ceil_div(INT_33, 5), 1, priv_align_var(raminf_pkg::raminf_ceil_div(INT_33, 5))); // after reg_s_rc
+  localparam int unsigned PRIV_VAR_START_reg_s_rc = priv_byte_start(PRIV_VAR_BI_13, priv_align_var(basic_pkg::ceil_div(INT_33, 5))); // reg_s_rc
+  localparam int unsigned PRIV_VAR_BI_14 = priv_byte_next(PRIV_VAR_BI_13, basic_pkg::ceil_div(INT_33, 5), 1, priv_align_var(basic_pkg::ceil_div(INT_33, 5))); // after reg_s_rc
   localparam int unsigned PRIV_VAR_START_flags = priv_byte_start(PRIV_VAR_BI_14, priv_align_var(8)); // flags
   localparam int unsigned PRIV_VAR_BI_15 = priv_byte_next(PRIV_VAR_BI_14, 8, 1, priv_align_var(8)); // after flags
-  localparam int unsigned PRIV_VAR_START_mem_rw_ptr = priv_byte_start(PRIV_VAR_BI_15, priv_align_var(raminf_pkg::raminf_ceil_log2(MEM_RW_LEN))); // mem_rw_ptr
-  localparam int unsigned PRIV_VAR_BI_16 = priv_byte_next(PRIV_VAR_BI_15, raminf_pkg::raminf_ceil_log2(MEM_RW_LEN), 1, priv_align_var(raminf_pkg::raminf_ceil_log2(MEM_RW_LEN))); // after mem_rw_ptr
+  localparam int unsigned PRIV_VAR_START_mem_rw_ptr = priv_byte_start(PRIV_VAR_BI_15, priv_align_var(basic_pkg::ceil_log2(MEM_RW_LEN))); // mem_rw_ptr
+  localparam int unsigned PRIV_VAR_BI_16 = priv_byte_next(PRIV_VAR_BI_15, basic_pkg::ceil_log2(MEM_RW_LEN), 1, priv_align_var(basic_pkg::ceil_log2(MEM_RW_LEN))); // after mem_rw_ptr
   localparam int unsigned PRIV_VAR_BYTES = PRIV_VAR_BI_16 - PRIV_VAR_BI_0;
   localparam int unsigned REGS_VAR_LEN   = priv_ceil_div(PRIV_VAR_BYTES, REGS_DATA_W/8);
 
@@ -499,14 +508,14 @@ module recipe_test_bench_module
   assign mem_rw_rqst_o.vld  = vec_raminf_external_mem_rqst[0].vld;
   assign mem_rw_rqst_o.wren = (MEM_RW_VAL_W/8)'(vec_raminf_external_mem_rqst[0].wren);
   assign mem_rw_rqst_o.data = MEM_RW_VAL_W'(vec_raminf_external_mem_rqst[0].data);
-  assign mem_rw_rqst_o.addr = ((MEM_RW_LEN) <= 1 ? 1 : raminf_pkg::raminf_ceil_log2(MEM_RW_LEN))'(vec_raminf_external_mem_rqst[0].addr);
+  assign mem_rw_rqst_o.addr = ((MEM_RW_LEN) <= 1 ? 1 : basic_pkg::ceil_log2(MEM_RW_LEN))'(vec_raminf_external_mem_rqst[0].addr);
   assign vec_raminf_external_mem_rply[0].vld   = mem_rw_rply_i.vld;
   assign vec_raminf_external_mem_rply[0].error = mem_rw_rply_i.error;
   assign vec_raminf_external_mem_rply[0].data  = EXT_MEM_DATA_W_MAX'(mem_rw_rply_i.data);
 
   // ---- mem_ro ----
   assign mem_ro_rqst_o.vld  = vec_raminf_external_mem_rqst_en_rd[1];
-  assign mem_ro_rqst_o.addr = (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : raminf_pkg::raminf_ceil_log2((2 ** MEM_RO_ADDR_W)))'(vec_raminf_external_mem_rqst[1].addr);
+  assign mem_ro_rqst_o.addr = (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : basic_pkg::ceil_log2((2 ** MEM_RO_ADDR_W)))'(vec_raminf_external_mem_rqst[1].addr);
   assign vec_raminf_external_mem_rply[1].vld   = mem_ro_rply_i.vld;
   assign vec_raminf_external_mem_rply[1].error = mem_ro_rply_i.error;
   assign vec_raminf_external_mem_rply[1].data  = EXT_MEM_DATA_W_MAX'(mem_ro_rply_i.data);

@@ -18,6 +18,7 @@
 
 package skmap_pkg;
 
+  import basic_pkg::*;
   import raminf_pkg::*;
 
   // replica of skmap_pkg constants
@@ -201,7 +202,7 @@ package skmap_pkg;
   );
     int unsigned m = 1;
     for (int ii = 0; ii < int'(len); ii++) begin
-      int unsigned w = raminf_ceil_log2(skmap_ext_mem_field32(depth_flat, ii));
+      int unsigned w = basic_pkg::ceil_log2(skmap_ext_mem_field32(depth_flat, ii));
       if (w > m) m = w;
     end
     return m;
@@ -244,7 +245,7 @@ package skmap_pkg;
   );
     int unsigned m = ext_mem_max_size;
     if (skmap_size_reserved_base_regs > m) m = skmap_size_reserved_base_regs;
-    return 1 << raminf_ceil_log2(m);
+    return 1 << basic_pkg::ceil_log2(m);
   endfunction
 
   // replica of skmap_pkg.make_skmap_sub_external_mem, the 3 sub words:

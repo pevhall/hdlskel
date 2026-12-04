@@ -19,6 +19,7 @@
 `default_nettype none
 
 module raminf_map_local
+  import basic_pkg::*;
   import raminf_pkg::*; #(
   parameter int unsigned RAMINF_ADDR_W  = 16,
   parameter int unsigned RAMINF_DATA_W  = 32,
@@ -33,24 +34,24 @@ module raminf_map_local
   parameter int unsigned LOCAL_RAMINF_LATENCY   = 0,
   // number of address bits of the memory (the VHDL ceil_log2, clamped to 1:
   // system verilog needs non empty packed ranges for a one entry memory)
-  parameter int unsigned LOCAL_RAMINF_ADDR_W    = (raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH) < 1 ? 1
-                                                   : raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH)),
+  parameter int unsigned LOCAL_RAMINF_ADDR_W    = (basic_pkg::ceil_log2(LOCAL_RAMINF_DEPTH) < 1 ? 1
+                                                   : basic_pkg::ceil_log2(LOCAL_RAMINF_DEPTH)),
 
   // replica of the ramface_map_local_ipkg.get_LATENCY default of the VHDL
   parameter int unsigned RAMINF_LATENCY = raminf_pkg::raminf_map_local_get_latency(
       RAMINF_DATA_W, LOCAL_RAMINF_DATA_W, LOCAL_RAMINF_LATENCY)
 ) (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
-  input  logic raminf_ce_i,
-  input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
+  input  wire logic raminf_ce_i,
+  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
 
   // local memory face (the request of the memory in its own address space)
   output Raminf #(LOCAL_RAMINF_DATA_W, LOCAL_RAMINF_ADDR_W, LOCAL_RAMINF_WREN_W)::rqst_t local_raminf_rqst_o,
   output logic local_raminf_rqst_en_rd_o,
   output logic local_raminf_rqst_en_wr_o,
 
-  input  Raminf #(LOCAL_RAMINF_DATA_W)::rply_t local_raminf_rply_i,
+  input  wire Raminf #(LOCAL_RAMINF_DATA_W)::rply_t local_raminf_rply_i,
   output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o
 );
 
@@ -60,10 +61,10 @@ module raminf_map_local
   // entries follows from the memory size in bytes (replica of
   // RAMFACE_LOCAL_RAMFACE_DEPTH, the VHDL ceil_div of the wren width ratio)
   localparam int unsigned RAMINF_LOCAL_RAMFACE_DEPTH =
-      raminf_pkg::raminf_ceil_div(LOCAL_RAMINF_DEPTH * RAMINF_WREN_W, LOCAL_RAMINF_WREN_W);
+      basic_pkg::ceil_div(LOCAL_RAMINF_DEPTH * RAMINF_WREN_W, LOCAL_RAMINF_WREN_W);
   localparam int unsigned DECODE_RAMINF_ADDR_W =
-      (raminf_pkg::raminf_ceil_log2(RAMINF_LOCAL_RAMFACE_DEPTH) < 1 ? 1
-       : raminf_pkg::raminf_ceil_log2(RAMINF_LOCAL_RAMFACE_DEPTH));
+      (basic_pkg::ceil_log2(RAMINF_LOCAL_RAMFACE_DEPTH) < 1 ? 1
+       : basic_pkg::ceil_log2(RAMINF_LOCAL_RAMFACE_DEPTH));
 
   typedef Raminf #(RAMINF_DATA_W, DECODE_RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t decode_rqst_t;
 

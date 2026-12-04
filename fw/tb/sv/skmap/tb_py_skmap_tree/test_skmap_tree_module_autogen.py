@@ -151,25 +151,25 @@ class TestSkmapTreeModule(skmap.Module):
 
 
     def _init_reg_map_k(self):
-        self._k_TREE_DEPTH = skmap.RegK(self, name='TREE_DEPTH', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='Tree depth')
+        self._k_TREE_DEPTH = skmap.RegK(self, name="TREE_DEPTH", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="Tree depth")
         self._add_reg_k(self._k_TREE_DEPTH)
 
-        self._k_TREE_WIDTH = skmap.RegK(self, name='TREE_WIDTH', value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc='Tree width')
+        self._k_TREE_WIDTH = skmap.RegK(self, name="TREE_WIDTH", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="Tree width")
         self._add_reg_k(self._k_TREE_WIDTH)
 
     def _init_reg_map_var(self):
-        self._var_trigger_flags = skmap.Reg(self, name='trigger_flags', value_type=skmap.ValueType(kind=skmap.ValueKind.bits, width=5), acc=skmap.Acc.wt, desc='Trigger asserts')
+        self._var_trigger_flags = skmap.Reg(self, name="trigger_flags", value_type=skmap.ValueType(kind=skmap.ValueKind.bits, width=5), acc=skmap.Acc.wt, desc="Trigger asserts")
         self._add_reg_var(self._var_trigger_flags)
 
-        self._var_flag_debug = skmap.RFlag(name='flag_debug', bit=0, ass=skmap.Ass.debug, desc='Flag 0')
-        self._var_flag_info = skmap.RFlag(name='flag_info', bit=1, ass=skmap.Ass.info, desc='Flag 1')
-        self._var_flag_warn = skmap.RFlag(name='flag_warn', bit=2, ass=skmap.Ass.warn, desc='Flag 2')
-        self._var_flag_error = skmap.RFlag(name='flag_error', bit=3, ass=skmap.Ass.error, desc='Flag 3')
-        self._var_flag_fatal = skmap.RFlag(name='flag_fatal', bit=4, ass=skmap.Ass.fatal, desc='Flag 4')
+        self._var_flag_debug = skmap.RFlag(name="flag_debug", bit=0, ass=skmap.Ass.debug, desc="Flag 0")
+        self._var_flag_info = skmap.RFlag(name="flag_info", bit=1, ass=skmap.Ass.info, desc="Flag 1")
+        self._var_flag_warn = skmap.RFlag(name="flag_warn", bit=2, ass=skmap.Ass.warn, desc="Flag 2")
+        self._var_flag_error = skmap.RFlag(name="flag_error", bit=3, ass=skmap.Ass.error, desc="Flag 3")
+        self._var_flag_fatal = skmap.RFlag(name="flag_fatal", bit=4, ass=skmap.Ass.fatal, desc="Flag 4")
         flags = [ self._var_flag_debug,  self._var_flag_info,  self._var_flag_warn,  self._var_flag_error,  self._var_flag_fatal, ]
-        self._var_flags = skmap.RegFlags(self, name='flags', width=5, acc=skmap.Acc.rc, flags=flags, desc='RC flags')
+        self._var_flags = skmap.RegFlags(self, name="flags", width=5, acc=skmap.Acc.rc, flags=flags, desc="RC flags")
         self._add_reg_var(self._var_flags)
 
     def _init_external_mem(self):
-        assert self.len_external_mem == 0, 'Unexpected number of external mem in fw'
+        assert self.len_external_mem == 0, "Unexpected number of external mem in fw"
 skmap.register_Module(TestSkmapTreeModule)

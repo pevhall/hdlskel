@@ -1,4 +1,4 @@
-// raminf_mux_1hot.sv
+// mux_sel_1hot.sv
 // Replica of the VHDL mux_1hot.vhd (fw/lib/vhdl/mux_1hot.vhd).
 //
 // Multiplexer of SRC_LEN DATA_W wide sources selected by a one hot select,
@@ -8,23 +8,29 @@
 //   * LATENCY > 1                 : one register stage of zero masking
 //                                   followed by reduction trees with
 //                                   LATENCY-1 stages (as in the VHDL)
+//
+// A general purpose module (a multiplexer of a one hot select, it knows nothing
+// about the raminf protocol), so it lives in fw/lib/sv and not in
+// fw/lib/sv/raminf. The latency model of the VHDL mux_1hot_ipkg is still in
+// raminf_pkg.
 
 `default_nettype none
 
-module raminf_mux_1hot
+module mux_sel_1hot
+  import basic_pkg::*;
   import raminf_pkg::*; #(
   parameter int unsigned DATA_W   = 8,
   parameter int unsigned SRC_LEN  = 2,
   parameter int unsigned LATENCY  = raminf_pkg::raminf_mux_1hot_get_latency(SRC_LEN)
 ) (
-  input  logic clk_i,
-  input  logic ce_i,
+  input  wire logic               clk_i,
+  input  wire logic               ce_i,
 
-  input  logic [SRC_LEN-1:0]           src_sel_1hot_i,
-  input  logic [DATA_W-1:0]            src_vec_data_i [0:SRC_LEN-1],
-  output logic                         dst_sel_error_o,
-  output logic                         dst_sel_or_reduce_o,
-  output logic [DATA_W-1:0]            dst_data_o
+  input  wire logic [SRC_LEN-1:0] src_sel_1hot_i,
+  input  wire logic [DATA_W-1:0]  src_vec_data_i [0:SRC_LEN-1],
+  output logic                    dst_sel_error_o,
+  output logic                    dst_sel_or_reduce_o,
+  output logic  [DATA_W-1:0]      dst_data_o
 );
 
   if ((SRC_LEN == 1) && (LATENCY == 0)) begin : g_pass
@@ -40,7 +46,7 @@ module raminf_mux_1hot
 
     initial begin
       if (LATENCY != 1)
-        $fatal(1, "raminf_mux_1hot: missconfigured, SRC_LEN = %0d LATENCY = %0d", SRC_LEN, LATENCY);
+        $fatal(1, "mux_sel_1hot: missconfigured, SRC_LEN = %0d LATENCY = %0d", SRC_LEN, LATENCY);
     end
 
     always_ff @(posedge clk_i) begin
@@ -92,7 +98,7 @@ module raminf_mux_1hot
       end
     end
 
-    raminf_reduce_bitwise_tree #(
+    reduce_tree_bitwise #(
       .OP      (raminf_pkg::RAMINF_RED_BIT_OR),
       .DATA_W  (DATA_W),
       .SRC_LEN (SRC_LEN),
@@ -110,7 +116,7 @@ module raminf_mux_1hot
     end
 
     logic [0:0] dst_sel_or_reduce_flat;
-    raminf_reduce_bitwise_tree #(
+    reduce_tree_bitwise #(
       .OP      (raminf_pkg::RAMINF_RED_BIT_OR),
       .DATA_W  (1),
       .SRC_LEN (SRC_LEN),
@@ -123,7 +129,7 @@ module raminf_mux_1hot
     );
     assign dst_sel_or_reduce_o = dst_sel_or_reduce_flat[0];
 
-    localparam int unsigned SUM_EN_W     = raminf_pkg::raminf_ceil_log2(SRC_LEN)+1;
+    localparam int unsigned SUM_EN_W     = basic_pkg::ceil_log2(SRC_LEN)+1;
     localparam int unsigned SUM_EN_SGN_W = SUM_EN_W+1;
 
     logic signed [SUM_EN_SGN_W-1:0] zeromask_sel_1hot_ext [0:SRC_LEN-1];
@@ -134,7 +140,7 @@ module raminf_mux_1hot
     end
 
     logic signed [SUM_EN_SGN_W-1:0] dst_sel_sum;
-    raminf_reduce_num_tree #(
+    reduce_tree_num #(
       .OP      (raminf_pkg::RAMINF_RED_NUM_ADD),
       .NUM_W   (SUM_EN_SGN_W),
       .SRC_LEN (SRC_LEN),

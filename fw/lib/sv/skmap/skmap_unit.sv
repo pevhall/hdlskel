@@ -40,6 +40,7 @@
 `default_nettype none
 
 module skmap_unit
+  import basic_pkg::*;
   import raminf_pkg::*;
   import skmap_pkg::*; #(
   // skmap head fields
@@ -85,10 +86,10 @@ module skmap_unit
         : skmap_pkg::skmap_ext_mem_max_rply_latency(EXT_MEM_LEN, 1024'(EXT_MEM_LATENCY_FLAT)))
       + raminf_pkg::raminf_rply_combine_get_latency(2 + EXT_MEM_LEN)
 ) (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
-  input  logic raminf_ce_i,
-  input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
+  input  wire logic raminf_ce_i,
+  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
   output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o,
 
   // external memories (replica of the vec_ramface_external_mem ports, the
@@ -100,7 +101,7 @@ module skmap_unit
     )::rqst_t vec_raminf_external_mem_rqst_o [0:(EXT_MEM_LEN > 0 ? EXT_MEM_LEN : 1)-1],
   output logic [(EXT_MEM_LEN > 0 ? EXT_MEM_LEN : 1)-1:0] vec_raminf_external_mem_rqst_en_rd_o,
   output logic [(EXT_MEM_LEN > 0 ? EXT_MEM_LEN : 1)-1:0] vec_raminf_external_mem_rqst_en_wr_o,
-  input  Raminf #(
+  input  wire Raminf #(
       skmap_pkg::skmap_ext_mem_max_data_w(EXT_MEM_LEN, 1024'(EXT_MEM_DATA_W_FLAT), RAMINF_DATA_W)
     )::rply_t vec_raminf_external_mem_rply_i [0:(EXT_MEM_LEN > 0 ? EXT_MEM_LEN : 1)-1],
 
@@ -110,7 +111,7 @@ module skmap_unit
   // not mapped in a memory component)
   output logic [REGS_VAR_LEN*32*RAMINF_WREN_W/RAMINF_DATA_W-1:0] regs_var_wr_wren_o,
   output logic [REGS_VAR_LEN*32-1:0] regs_var_wr_data_o,
-  input  logic [REGS_VAR_LEN*32-1:0] regs_var_rd_data_i
+  input  wire logic [REGS_VAR_LEN*32-1:0] regs_var_rd_data_i
 );
 
   // -------------------------------------------------------------------------
@@ -343,13 +344,13 @@ module skmap_unit
   if (EXT_MEM_LEN > 0) begin : g_ext_mem
     for (genvar ii = 0; ii < int'(EXT_MEM_LEN); ii++) begin : gl_mem
       localparam int unsigned MEM_DEPTH    = ext_mem_depth(ii);
-      localparam int unsigned MEM_ADDR_W   = (raminf_ceil_log2(MEM_DEPTH) < 1 ? 1 : raminf_ceil_log2(MEM_DEPTH));
+      localparam int unsigned MEM_ADDR_W   = (basic_pkg::ceil_log2(MEM_DEPTH) < 1 ? 1 : basic_pkg::ceil_log2(MEM_DEPTH));
       localparam int unsigned MEM_LATENCY  = ext_mem_latency(ii);
       localparam int unsigned MEM_BASE_WORD = external_mem_base_addr(ii)/RAMINF_WREN_W;
 
-      wire Raminf #(RAMINF_DATA_W, MEM_ADDR_W, RAMINF_WREN_W)::rqst_t mem_rqst;
-      wire mem_en_rd;
-      wire mem_en_wr;
+      Raminf #(RAMINF_DATA_W, MEM_ADDR_W, RAMINF_WREN_W)::rqst_t mem_rqst;
+      logic mem_en_rd;
+      logic mem_en_wr;
 
       raminf_map_local #(
         .RAMINF_ADDR_W            (RAMINF_ADDR_W),

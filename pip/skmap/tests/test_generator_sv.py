@@ -28,12 +28,14 @@ SV_LIB = ROOT / 'fw' / 'lib' / 'sv'
 
 # the system verilog library a generated module needs (the file list of the
 # test benches under fw/tb/sv, in package first order)
-SV_FILES = [SV_LIB / 'raminf' / name for name in (
-    'raminf_pkg.sv', 'raminf_delay_fixed.sv', 'raminf_reduce_bitwise_tree.sv',
-    'raminf_reduce_num_tree.sv', 'raminf_mux_1hot.sv', 'raminf_rqst_local_decode.sv',
-    'raminf_map_local.sv',
-    'raminf_regs_k.sv', 'raminf_regs_rw.sv', 'raminf_rply_combine.sv')
-] + [SV_LIB / 'skmap' / name for name in ('skmap_pkg.sv', 'skmap_unit.sv')]
+SV_FILES = ([SV_LIB / 'pkg' / 'basic_pkg.sv'] +
+            [SV_LIB / 'raminf' / 'raminf_pkg.sv'] +
+            [SV_LIB / name for name in ('delay_const.sv', 'reduce_tree_bitwise.sv',
+                                        'reduce_tree_num.sv', 'mux_sel_1hot.sv')] +
+            [SV_LIB / 'raminf' / name for name in (
+                'raminf_rqst_local_decode.sv', 'raminf_map_local.sv',
+                'raminf_regs_k.sv', 'raminf_regs_rw.sv', 'raminf_rply_combine.sv')]
+           + [SV_LIB / 'skmap' / name for name in ('skmap_pkg.sv', 'skmap_unit.sv')])
 
 VERILATOR_WARNINGS = ['-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-BLKSEQ',
                       '-Wno-DECLFILENAME', '-Wno-MULTIDRIVEN']
@@ -93,13 +95,13 @@ def test_addr_bytes_localparams(tmp_path : Path):
 def test_access_signals(tmp_path : Path):
     src = sv_source(tmp_path)
     # ports of the design side (the _i / _o names of the vhdl)
-    assert re.search(r'input\s+logic\s+\[[^\]]*\]\s*ro_v_i', src)
+    assert re.search(r'input\s+wire\s+logic\s+\[[^\]]*\]\s*ro_v_i', src)
     assert re.search(r'output\s+logic\s+\[[^\]]*\]\s*rw_v_o', src)
     assert re.search(r'output\s+logic\s+\[[^\]]*\]\s*wt_v_trigger_o', src)
     assert re.search(r'output\s+logic\s+rc_v_clear_o', src)
-    assert re.search(r'input\s+logic\s+f_a_i', src)
+    assert re.search(r'input\s+wire\s+logic\s+f_a_i', src)
     # a flag group is a bit range, the vec_len 3 of f_b is its width
-    assert re.search(r'input\s+logic\s+\[[^\]]*\]\s*f_b_i', src)
+    assert re.search(r'input\s+wire\s+logic\s+\[[^\]]*\]\s*f_b_i', src)
 
 def test_vector_value_port_is_2d(tmp_path : Path):
     src = sv_source(tmp_path)
@@ -109,7 +111,7 @@ def test_vector_value_port_is_2d(tmp_path : Path):
     # and the lanes are indexed by lane, not by a flat bit slice
     assert 'wt_v_o[ee] =' in src
     # a flag group port stays a flat bit vector
-    assert re.search(r'input\s+logic\s+\[3-1:0\]\s+f_b_i', src)
+    assert re.search(r'input\s+wire\s+logic\s+\[3-1:0\]\s+f_b_i', src)
     # so do the per lane trigger / clear strobes
     assert re.search(r'output\s+logic\s+\[2-1:0\]\s+wt_v_trigger_o', src)
 
@@ -203,8 +205,10 @@ def test_external_mem_verilator_lint(tmp_path : Path):
     recipe.write_text(RECIPE_MEM)
     src_file = tmp_path / 'sv_test_module.sv'
     skmap.generate_sv_module(recipe, src_file)
+    # RAMINF_DATA_W has no default in the generated module, a lint run with the
+    # module itself as top has to give it (a design gives it at instantiation)
     cmd = (['verilator', '--lint-only', '-Wall'] + VERILATOR_WARNINGS +
-           ['--top-module', 'sv_test_module'] +
+           ['--top-module', 'sv_test_module', '-GRAMINF_DATA_W=32'] +
            [str(f) for f in SV_FILES] + [str(src_file)])
     res = subprocess.run(cmd, capture_output = True, text = True)
     assert res.returncode == 0, res.stderr
@@ -216,8 +220,10 @@ def test_verilator_lint(tmp_path : Path):
     recipe = tmp_path / 'sv_test_module.toml'
     recipe.write_text(RECIPE)
     skmap.generate_sv_module(recipe, src_file)
+    # RAMINF_DATA_W has no default in the generated module, a lint run with the
+    # module itself as top has to give it (a design gives it at instantiation)
     cmd = (['verilator', '--lint-only', '-Wall'] + VERILATOR_WARNINGS +
-           ['--top-module', 'sv_test_module'] +
+           ['--top-module', 'sv_test_module', '-GRAMINF_DATA_W=32'] +
            [str(f) for f in SV_FILES] + [str(src_file)])
     res = subprocess.run(cmd, capture_output = True, text = True)
     assert res.returncode == 0, res.stderr
@@ -230,7 +236,8 @@ RECIPE_SIGNED = RECIPE.replace(
     '  {name = "K_S8",   t = "s8",     desc = "k signed"},')
 TOP_SIGNED = """
 module sv_test_top #(parameter int K_S8 = 0) ();
-  sv_test_module #(.K_S8(K_S8)) u ();   // the ports are not needed here
+  // RAMINF_DATA_W has no default in the generated module, it has to be given
+  sv_test_module #(.K_S8(K_S8), .RAMINF_DATA_W(32)) u ();   // the ports are not needed here
   initial begin #1; $display("elaborated"); $finish; end
 endmodule
 """

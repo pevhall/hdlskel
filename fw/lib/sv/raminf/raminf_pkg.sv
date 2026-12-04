@@ -1,7 +1,8 @@
 // raminf_pkg.sv
 // Raminf (RAM INFace) package: system verilog replica of the VHDL `ramface_pkg`
-// (fw/lib/vhdl/ramface/ramface_pkg.vhd) and of the helper packages used by the
-// ramface modules (basic_pkg / vec_pkg math, and the `*_ipkg` latency models).
+// (fw/lib/vhdl/ramface/ramface_pkg.vhd) and of the latency models used by the
+// ramface modules (the `*_ipkg` packages). The general purpose maths of
+// basic_pkg.vhd is not here, it is in basic_pkg (fw/lib/sv/pkg/basic_pkg.sv).
 //
 // Raminf::rqst_t and Raminf::rply_t are the basis of the raminf interface.
 // The name `raminf` is used instead of `ramface` so that system verilog and
@@ -25,9 +26,13 @@
 
 package raminf_pkg;
 
+  // the maths of basic_pkg (a package scope import, it does not leak into the
+  // compilation unit), hdldepends orders basic_pkg.sv before this file over it
+  import basic_pkg::*;
+
   // Interface type holder: Raminf::rqst_t and Raminf::rply_t
   class Raminf #(
-    parameter int DATA_W = 64,
+    parameter int DATA_W,
     parameter int ADDR_W = 32-$clog2(DATA_W/8),
     parameter int WREN_W = DATA_W/8
   );
@@ -61,50 +66,6 @@ package raminf_pkg;
   typedef enum bit [1:0] { RAMINF_RED_NUM_ADD, RAMINF_RED_NUM_MAX, RAMINF_RED_NUM_MIN } raminf_reduce_num_op_t;
 
   //-----------------------------------------------------------------------------
-  // math helpers (replica of the basic_pkg functions)
-  //-----------------------------------------------------------------------------
-
-  // replica of basic_pkg.ceil_div
-  function automatic int unsigned raminf_ceil_div(input int unsigned num, input int unsigned div);
-    return (num + div - 1) / div;
-  endfunction
-
-  // replica of basic_pkg.ceil_log_base
-  function automatic int unsigned raminf_ceil_log_base(input int unsigned num, input int unsigned base);
-    int unsigned power  = 1;
-    int unsigned result = 0;
-    while (power < num) begin
-      power *= base;
-      result++;
-    end
-    return result;
-  endfunction
-
-  // replica of basic_pkg.ceil_log2
-  function automatic int unsigned raminf_ceil_log2(input int unsigned num);
-    return raminf_ceil_log_base(num, 2);
-  endfunction
-
-  // replica of basic_pkg.ceil_root (smallest result with result**root >= num)
-  function automatic int unsigned raminf_ceil_root(input int unsigned num, input int unsigned root);
-    int unsigned lo = 1;
-    int unsigned hi = num;
-    if (root == 0)   return 0;
-    if (num <= 1)    return num;
-    while (lo < hi) begin
-      int unsigned mid   = lo + (hi - lo) / 2;
-      int unsigned power = 1;
-      for (int i = 0; i < int'(root); i++) begin
-        power *= mid;
-        if (power >= num) break;
-      end
-      if (power >= num) hi = mid;
-      else              lo = mid + 1;
-    end
-    return lo;
-  endfunction
-
-  //-----------------------------------------------------------------------------
   // raminf geometry helpers (replica of the ramface_pkg functions)
   //-----------------------------------------------------------------------------
 
@@ -114,7 +75,7 @@ package raminf_pkg;
     input int unsigned regs_data_w,
     input int unsigned raminf_data_w
   );
-    return raminf_ceil_div(regs_len*regs_data_w, raminf_data_w);
+    return ceil_div(regs_len*regs_data_w, raminf_data_w);
   endfunction
 
   // replica of ramface_pkg.get_ramface_ram_pad
@@ -144,12 +105,12 @@ package raminf_pkg;
     input int unsigned lut_w = RAMINF_DEV_LUT_INPUTS_OPTIMAL
   );
     if (src_len == 1) return 0;
-    return raminf_ceil_log_base(src_len, lut_w);
+    return ceil_log_base(src_len, lut_w);
   endfunction
 
   // replica of reduce_num_tree_ipkg.get_latency
   function automatic int unsigned raminf_reduce_num_tree_get_latency(input int unsigned src_len);
-    return raminf_ceil_log2(src_len);
+    return ceil_log2(src_len);
   endfunction
 
   // replica of mux_1hot_ipkg.get_latency

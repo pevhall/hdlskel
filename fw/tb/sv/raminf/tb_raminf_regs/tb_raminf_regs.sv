@@ -21,6 +21,7 @@
 `default_nettype none
 
 module tb_raminf_regs
+  import basic_pkg::*;
   import raminf_pkg::*; #(
   parameter int unsigned RAMINF_DATA_W = 64
 ) (
@@ -28,10 +29,10 @@ module tb_raminf_regs
   // init_ramface_sim_ctrl in the VHDL (a plain input is used because the
   // --timing scheduler of the installed verilator 5.020 livelocks with the
   // reduction tree logic of raminf_rply_combine)
-  input logic clk_i,
+  input  wire logic clk_i,
   // initial reset, asserted by tb_main.cpp for a few cycles (the VHDL tb
   // has no reset: the ramface registers start at zero like the sequencer)
-  input logic rst_n_i
+  input  wire logic rst_n_i
 );
 
   // -------------------------------------------------------------------------
@@ -58,9 +59,9 @@ module tb_raminf_regs
   localparam int unsigned RW_RD_W  = REGS_RW_LEN*REGS_DATA_W;
   localparam int unsigned RD_W     = (K_RD_W > RW_RD_W) ? K_RD_W : RW_RD_W;
 
-  localparam int unsigned K_RD_CYCS  = raminf_pkg::raminf_ceil_div(K_RD_W,  RAMINF_DATA_W);
-  localparam int unsigned RW_RD_CYCS = raminf_pkg::raminf_ceil_div(RW_RD_W, RAMINF_DATA_W);
-  localparam int unsigned RW_WR_CYCS = raminf_pkg::raminf_ceil_div(RW_RD_W, RAMINF_DATA_W);
+  localparam int unsigned K_RD_CYCS  = basic_pkg::ceil_div(K_RD_W,  RAMINF_DATA_W);
+  localparam int unsigned RW_RD_CYCS = basic_pkg::ceil_div(RW_RD_W, RAMINF_DATA_W);
+  localparam int unsigned RW_WR_CYCS = basic_pkg::ceil_div(RW_RD_W, RAMINF_DATA_W);
 
   // number of clock cycles to simulate (the VHDL p_ctrl runs forever, the
   // nvc run used `--stop-time 1 us`; the clock period is 1 ns and the reset
@@ -91,7 +92,7 @@ module tb_raminf_regs
   // -------------------------------------------------------------------------
   // clock and bus (replica of ramface_sim_ctrl_t / init_ramface_sim_ctrl)
   // -------------------------------------------------------------------------
-  wire clk;
+  logic clk;
   assign clk = clk_i;
 
   logic         raminf_ce = 1'b1;
@@ -141,8 +142,8 @@ module tb_raminf_regs
     phase      <= PH_RD;
     ph_cnt     <= 0;
     slv_word   <= 0;
-    ph_rd_cycs <= raminf_pkg::raminf_ceil_div(rd_w_bits, RAMINF_DATA_W);
-    ph_len     <= raminf_pkg::raminf_ceil_div(rd_w_bits, RAMINF_DATA_W) + LATENCY;
+    ph_rd_cycs <= basic_pkg::ceil_div(rd_w_bits, RAMINF_DATA_W);
+    ph_len     <= basic_pkg::ceil_div(rd_w_bits, RAMINF_DATA_W) + LATENCY;
     ph_addr    <= addr_i;
     rd_words   <= rd_w_bits / WORD_W;
     checks_this<= count_v;
@@ -158,7 +159,7 @@ module tb_raminf_regs
   task automatic start_wr(input int unsigned addr_i, input logic [RD_W-1:0] slv_i, input int unsigned wr_w_bits);
     phase   <= PH_WR;
     ph_cnt  <= 0;
-    ph_len  <= raminf_pkg::raminf_ceil_div(wr_w_bits, RAMINF_DATA_W);
+    ph_len  <= basic_pkg::ceil_div(wr_w_bits, RAMINF_DATA_W);
     ph_addr <= addr_i;
     for (int w = 0; w < RAMINF_WREN_W; w++) begin
       if ((w*WORD_W) < int'(wr_w_bits)) begin

@@ -11,6 +11,7 @@
 `default_nettype none
 
 module raminf_regs_rw
+  import basic_pkg::*;
   import raminf_pkg::*; #(
   parameter int unsigned BASE_ADDR       = 0,
   parameter int unsigned RAMINF_ADDR_W   = 16,
@@ -22,10 +23,10 @@ module raminf_regs_rw
   parameter int unsigned RAMINF_LATENCY  = raminf_pkg::RAMINF_REGS_LATENCY,
   parameter logic [REGS_LEN*REGS_DATA_W-1:0] REGS_WR_INIT_FLAT = '0
 ) (
-  input  logic clk_i,
+  input  wire logic clk_i,
 
-  input  logic raminf_ce_i,
-  input  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
+  input  wire logic raminf_ce_i,
+  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
   output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o,
 
   // register face, flat packed vectors: register ii at bit ii*REGS_DATA_W,
@@ -34,7 +35,7 @@ module raminf_regs_rw
   // not mapped in a memory component)
   output logic [REGS_LEN*REGS_DATA_W*RAMINF_WREN_W/RAMINF_DATA_W-1:0] regs_wr_wren_o,
   output logic [REGS_LEN*REGS_DATA_W-1:0] regs_wr_data_o,
-  input  logic [REGS_LEN*REGS_DATA_W-1:0] regs_rd_data_i
+  input  wire logic [REGS_LEN*REGS_DATA_W-1:0] regs_rd_data_i
 );
 
   localparam int unsigned WORD_W            = RAMINF_DATA_W / RAMINF_WREN_W;
@@ -44,8 +45,8 @@ module raminf_regs_rw
   // minimum of 1: a 1 entry bank has ceil_log2(1) = 0 address bits, a zero
   // width packed range is not legal system verilog (the vhdl tolerates the
   // empty range), the single bit of a 1 entry bank carries the address 0
-  localparam int unsigned LOCAL_RAMINF_ADDR_W = (raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH) < 1)
-                                                ? 1 : raminf_pkg::raminf_ceil_log2(LOCAL_RAMINF_DEPTH);
+  localparam int unsigned LOCAL_RAMINF_ADDR_W = (basic_pkg::ceil_log2(LOCAL_RAMINF_DEPTH) < 1)
+                                                ? 1 : basic_pkg::ceil_log2(LOCAL_RAMINF_DEPTH);
 
   typedef Raminf #(RAMINF_DATA_W, LOCAL_RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t local_rqst_t;
   typedef Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_t;

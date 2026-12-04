@@ -1,80 +1,22 @@
-**HDLSkel — firmware designs controlled from software.**
+**HDLSkel — HDL Skeleton — Give your FPGA project Good Bones.**
 
-HDLSkel describes the register map of an FPGA/ASIC design **once, in software**,
-and generates everything around it: the VHDL register module that goes into the
-design, and matching **Python** and **C++** drivers. Software talks to the
-firmware through *regio*, a small register-I/O protocol over TCP (or through a
-cache file), so the very same driver code runs against a simulator, a board, or a
-captured snapshot of a run.
+*Primary focus of this repo is currently to create a feature rich. felxiable and intuative
+way to control FPGA projects*
 
-The project is in use and considered mature for its main path: recipe → generated
-VHDL / Python / C++ → live simulation, FPGA hardware or cache file, watched by the
-TUIs and the plot. See [Maturity](#maturity) for the parts still marked work in
-progress.
+*** This Readme is a work in progress**
 
-MIT licensed, see [LICENSE](LICENSE).
+# SkMap
 
-## How it works
 
-```
-                    ┌───────────────────────── recipe (.toml) ──────────────────────┐
-                    │  ipkg constants · k registers · var registers (acc, flags,    │
-                    │  asserts, value checks / conversions) · external memories     │
-                    └───────────────┬───────────────────────────────────────────────┘
-                                    │ skmap code generators
-              ┌─────────────────────┼──────────────────────┐
-              ▼                     ▼                      ▼
-   VHDL module (.vhd)      Python driver (.py)      C++ driver (.hpp/.cpp)
-   in the design           skmap.Module subclass    hdlskel::skmap::Module
-              └─────────────────────┼──────────────────────┘
-                                    │  same id, version and recipe checksum
-                                    ▼
-      firmware  ◄── ramface (VHDL records) ◄── regio (TCP server / cache file)
-                                                    ▲
-                          software: python · c++ · TUIs · plot
-```
-
-A design is a **tree of modules** at fixed base addresses; software reads the
-module head, resolves the 8-character id against the generated classes it has
-imported and builds the tree from there. A checksum mismatch is refused: software
-can never talk to a design whose map it was not generated for.
-
-Two layers, and both are usable on their own:
-
-| layer | contents |
-|-------|----------|
-| **regio** — raw byte read/write at a 32-bit address | `pip/regio` (async TCP client and servers, cache file, MTU chunking), `sw/lib/cpp/regio{,_tcp}`, firmware-side `ramface` interface (`fw/lib/vhdl/ramface`), `axi4_ramface_ctrler` bridge |
-| **skmap** — typed register map on top of it | `pip/skmap` (modules, registers, flag bits, external memories, asserts, generators), `sw/lib/cpp/skmap`, `fw/lib/vhdl/skmap` |
-
-## Register access codes
-
-Every register and every external memory carries one access code, understood the
-same way by the firmware, both runtimes and both TUIs:
-
-| acc | meaning |
-|-----|---------|
-| `na` | no access, the address is not part of the map |
-| `k`   | constant, hardwired in the firmware — read-only, never read back |
-| `ro`  | read-only |
-| `rc`  | **read-clear**: reading the register *is* the event handshake, writing zero clears it |
-| `rw`  | read/write |
-| `wt`  | **write-trigger**: a write is an event for the firmware — `<reg>_write_trigger()` reaches the device, `<reg>_write_cached()` only the software shadow copy |
-
-Values come in the kinds `u` (unsigned), `s` (signed), `x` (raw bits), `c`
-(char), `b` (a flag register of named bits, with vectors of bits); registers can
-be vectors, can carry an assert level (`debug` … `fatal`) and a `v_check`
-expression / `v_convert_wr` / `v_convert_rd` conversion — so a temperature
-register can be *written* as `23.5` and *read* as `23.5` while the hardware holds
-a scaled 16-bit integer whose scale is itself a constant register of the module.
-
-## A recipe
+## Recipe toml
+Define firmware SkMap control modules through a toml recipe file.
 
 ```toml
-name      = "recipe_test_bench_module"
-sw_module = "RecipeTestBenchModule"
-fw_module = "recipe_test_bench_module"
-id        = "TBRecip"
-version   = 1
+name      = "recipe_test_bench_module" # name of module
+sw_module = "RecipeTestBenchModule" # Software class name: used in Python and CPP
+fw_module = "recipe_test_bench_module" # Firmware module name: used in VHDL and SystemVerilog
+id        = "TBRecip" # ID char[8]: Unqiue identify for this module
+version   = 1  # Version: Allows older and newer version to be support with one set of software
 
 ipkg = [ {name = "INT_2", value = 2}, {name = "INT_16", value = "{INT_2*8}"} ]
 
@@ -98,13 +40,89 @@ var = [
 
 mem = [ {name = "dmem", t = "[256]u32", acc = "rw", desc = "data", fw_depth = "256", fw_width = "32", fw_latency = "1"} ]
 ```
+### Name / identifiers
+- name     : name of module
+- sw_module: Software class name: used in Python and CPP
+- fw_module: Firmware module name: used in VHDL and SystemVerilog
+- id       : ID char[8]: Unqiue identify for this module
+- version  : Version: Allows older and newer version to be support with one set of software
 
-(A TOML entry is one line — only the nested `flags = [...]` may wrap.)
+### Recipe Constants `ipkg`
+`ipkg` (inbuilt package) contains Recipe constants. These constans are defined
+when the recipe is parsed and never change. They are exponsed in both software
+as static constants and firmware through package constants.
 
-`{...}` is the recipe expression language (constants, `k` registers and the
-built-ins `$cdiv`, `$clog2`, `$round`, `$ceil`, `$floor`, `$float`); it is
-evaluated once and rendered into Python, C++, VHDL and SystemVerilog, so an
-equation exists in exactly one place.
+This section does not consume any firmware resouces.
+
+### Parameters/Generics `k`
+Firmware build time register constants. These constans are defined and FPGA build time.
+They are in through VHDL generics or SystemVerilog Parameters. They are defined
+when the class is created in software and the module read.
+
+This section will consume LUTs.
+
+### Variable `var`
+Variable reigsters, contain all the values that can change at run time. They connect to VHDL/
+SystemVerilog ports and mapped to read, and potentially write, functions in software.
+
+This section will consume registers.
+
+### Memory `mem`
+External memory that exist outside the Firmware SkMap module but is controled via SkMap. Normally
+connected to external RAM components.
+
+## Registers
+All registers must have these feilds:
+- `name`: used in the firmware / software interace
+- `t`: Data type
+- `acc`: Access Type
+   - Access type `k` build type constant is assumed registers in `k` section.
+- `desc`: Description used for documentation
+
+Optional feilds
+- `ass`: Optional assert
+
+### Access `acc`
+- `k` : Firmwware build time constant
+   - NOTE: These reigster should all exit under the toml `k = [...]`. So the
+     firmware can properly optimise this into fixed LUTs.
+- `ro`: Read only, software can only read this register
+- `rc`: Read clear, software can read, will clear on a software write (write value is ignored)
+- `rw`: Read Write, Software can read and write. Firmware only reads this register.
+- `wt`: Write Trigger, Like `rw` except a strob is sent with a write to trigger an action in firmare.
+
+### Data Types `t`
+Data type is broken into 3 parts:
+- Optional vector length
+- Value Kind
+- Element width (number of bits)
+eg `[{VEC_LEN}]u{ELEM_W}`, `x11`, `[4]x32`
+
+#### Value Kind
+- `x`: bits (type agnostic)
+- `u`: unsigned
+- `s`: signed
+- `c`: char
+- `b`: boolean
+
+#### Element Width
+This is the number of bits per element. This defined the size of the reigster access operation.
+
+#### Vector Length
+Vectors are also supported.
+
+
+
+# Layers
+
+Layers Firmware:
+ * Physical
+ * RAM interface
+ * SkMap
+Layers Software
+ * Physical
+ * Regio
+ * SkMap
 
 Generate everything from it:
 
@@ -162,78 +180,4 @@ operations from a shell.
 | `sw/lib/cpp` | the C++ runtimes and the `skmap` / `regio_op` apps | `sw/test/` |
 | `fw/tb`, `sw/test`, `pip/*/tests`, `test/data` | cocotb test benches, hermetic app regressions, captured register images | `agent.md` |
 
-## Install
-
-```bash
-# python (regio and skmap first: the tools depend on them)
-pip install -e pip/regio -e pip/skmap
-pip install -e pip/regio_ui -e pip/skmap_ui -e pip/skmap_plot_regs
-
-# c++ apps and libraries (meson; CMakeLists.txt are provided as well)
-meson setup sw/build && meson compile -C sw/build
-```
-
-Firmware simulation needs [nvc](https://github.com/nickg/nvc) and `cocotb`, plus
-the sibling tools `hdldepends` (dependency analysis of the VHDL) and
-`hdlworkflow` (running the simulators); both are pip-installable and used by the
-`run.py` of every test bench.
-
-## Try it
-
-```bash
-# the TUI on its built-in demo SoC (no hardware, no simulation)
-skmap-ui
-
-# a real design: the simulated module tree, served over regio TCP
-python3 fw/tb/vhdl/skmap/tb_py_skmap_tree/run.py -s       # build + simulate + regio server
-cd pip/skmap_ui/demo && bash demo_skmap_tree_sim.sh  # or demo_skmap_tree_file.sh (cache)
-
-# register map of a live device / of a captured file
-sw/build/app/skmap/skmap -i 127.0.0.1 -p 0x9AB0 -t -m
-sw/build/app/skmap/skmap --load-cache-file test/data/test_recipe.skmap -m -s
-
-# plot a register while editing it in the TUI
-cd pip/skmap_plot_regs/demo && bash demo_skmap_plot_regs_sim_cli.sh
-```
-
-Everything runs headless too (`skmap-ui --smoke`), which is how the demos are
-used as regression tests.
-
-## Where the names come from
-
-| name | meaning |
-|------|---------|
-| **hdlskel** | HDL skeleton: the register map and its plumbing are generated, the design is written around it |
-| **skmap** | skeleton **map**: the register-map format, its firmware module and its generators |
-| **regio** | **reg**ister **io**: the byte-level read/write protocol below skmap |
-| **ramface** | the firmware-side RAM interface (request / reply records) regio is served from |
-| **recipe** | the `.toml` description of a module — the single source of the generated code |
-| **skelregi / `.skmap`** | a regio cache file: the state of a design, readable and writable without hardware |
-
-## Versions
-
-The skmap format version lives in one place,
-`pip/skmap/src/skmap/basic_types.py` (`SKMAP_VER_MAJOR/MINOR/PATCH`, currently
-`v1.1.3`); the C++ `version.hpp`, the generated modules and the firmware head all
-derive from it. The tool packages have their own release versions (`skmap-ui`,
-`regio-ui`, `skmap-plot-regs`).
-
-## Maturity
-
-Stable and in use: the recipe format and its code generators (VHDL, Python, C++),
-the skmap module head and tree traversal, the register access codes and the
-`*_cached` / device split, the regio protocol (TCP and cache file), both runtimes
-(Python, C++), the `skmap` / `regio_op` CLIs, `skmap_ui`, `skmap_plot_regs`, the
-VHDL `ramface` / `skmap_module` library, and the cocotb test benches that serve a
-design over TCP.
-
-Work in progress — present, but not yet part of the supported path:
-
-- `fw/lib/sv` / `fw/tb/sv`: SystemVerilog port of `ramface` and `skmap_module`
-  (register banks only, no external-memory path yet); VHDL is the reference.
-- `axi4_ramface_ctrler` and `axi4_pkg`: the AXI4 front end, covered by its own
-  test bench only.
-- `regio_ui`: intended as a debug tool; still marked draft.
-
-Contributions, issues and forks welcome. See [agent.md](agent.md) for the
-conventions, the commands and the test matrix to run after a change.
+MIT licensed, see [LICENSE](LICENSE).

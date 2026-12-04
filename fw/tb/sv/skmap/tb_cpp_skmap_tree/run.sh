@@ -22,6 +22,7 @@ TOP=tb_skmap_tree_top
 PYTHONPATH="$ROOT/pip/skmap/src" python3 "$ROOT/pip/skmap/src/generate_sv.py" "$RECIPE" "$GEN_SV"
 
 # --- 2. verilate, build, run -------------------------------------------------
+LIB_SV=$ROOT/fw/lib/sv
 LIB_RAMINF=$ROOT/fw/lib/sv/raminf
 LIB_SKMAP=$ROOT/fw/lib/sv/skmap
 
@@ -55,12 +56,13 @@ VERILATOR_ARGS="
   -CFLAGS -I$CPP_REGIO/include
   -CFLAGS -I$CPP_AUTOGEN/include
   -CFLAGS -I$TABULATE
+  $LIB_SV/pkg/basic_pkg.sv
   $LIB_RAMINF/raminf_pkg.sv
   $LIB_SKMAP/skmap_pkg.sv
-  $LIB_RAMINF/raminf_delay_fixed.sv
-  $LIB_RAMINF/raminf_reduce_bitwise_tree.sv
-  $LIB_RAMINF/raminf_reduce_num_tree.sv
-  $LIB_RAMINF/raminf_mux_1hot.sv
+  $LIB_SV/delay_const.sv
+  $LIB_SV/reduce_tree_bitwise.sv
+  $LIB_SV/reduce_tree_num.sv
+  $LIB_SV/mux_sel_1hot.sv
   $LIB_RAMINF/raminf_rqst_local_decode.sv
   $LIB_RAMINF/raminf_map_local.sv
   $LIB_RAMINF/raminf_regs_k.sv
