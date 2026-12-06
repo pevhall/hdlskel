@@ -44,7 +44,14 @@ module mux_sel_1hot
     logic                      dst_sel_or_reduce = 1'b0;
     logic [DATA_W-1:0]         dst_data          = '0;
 
-    initial begin
+    // elaboration check (replica of the VHDL architecture asserts): a FINAL
+    // block, not an initial one, because Vivado synthesis ignores initial and
+    // the check has to survive into synthesis. The simulation runs it when it
+    // calls final() (the C++ tb_main calls final() right after the
+    // construction, so a misconfiguration stops the run before its first
+    // clock edge). Not an `assert final`: verilator 5.020 drops a final
+    // assertion silently unless --assert is given, an if / $fatal always runs.
+    final begin
       if (LATENCY != 1)
         $fatal(1, "mux_sel_1hot: missconfigured, SRC_LEN = %0d LATENCY = %0d", SRC_LEN, LATENCY);
     end

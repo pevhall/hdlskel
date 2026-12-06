@@ -40,7 +40,9 @@ module raminf_regs_k
   typedef Raminf #(RAMINF_DATA_W, LOCAL_RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t local_rqst_t;
   typedef Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_t;
 
-  initial begin
+  // elaboration checks (replica of the VHDL architecture asserts), final
+  // blocks for the reason explained in mux_sel_1hot.sv
+  final begin
     if (REGS_DATA_W > RAMINF_DATA_W)
       $fatal(1, "raminf_regs_k: REGS_DATA_W(%0d) > RAMINF_DATA_W(%0d) not yet implemented", REGS_DATA_W, RAMINF_DATA_W);
     if (RAMINF_LATENCY != raminf_pkg::RAMINF_REGS_LATENCY)

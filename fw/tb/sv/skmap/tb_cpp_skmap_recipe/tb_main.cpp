@@ -327,6 +327,14 @@ static std::vector<uint32_t> bytes_to_words(const std::vector<uint8_t> & bytes) 
 int main(int argc, char** argv, char** envp) {
   Verilated::commandArgs(argc, argv);
   auto* top = new Vtb_recipe_top;
+
+  // the elaboration checks of the design (the replica of the vhdl
+  // architecture asserts) live in final blocks, final because Vivado
+  // synthesis ignores initial. Running final() once here as well executes
+  // them before the first clock edge, the way nvc reports an elaboration
+  // assert of the vhdl run; the checks are pure, so the final() before the
+  // delete below simply runs them a second time.
+  top->final();
   Sim sim(top);
 
   // --- the design inputs, the values the python test applies before the

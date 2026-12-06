@@ -171,8 +171,15 @@ itself is a memory (the `regs` / `rom` arrays inside `raminf_regs_rw` /
 `regs_var_wr_data_o [REGS_VAR_LEN*32-1:0]`,
 `regs_var_wr_wren_o [REGS_VAR_LEN*REGS_WREN_W-1:0]` (byte strobe bb at bit bb)
 and `regs_var_rd_data_i [REGS_VAR_LEN*32-1:0]`, and the generated modules drive
-their flat `regs_var_*_flat` images into them directly. The exceptions are the
-vectors that are mapped in a memory component: the `vec_raminf_external_mem_*`
+their flat `regs_var_*_flat` images into them directly. The rule binds every
+signal a test bench or a generated module can see; the internal source vectors
+of the general purpose modules (`mux_sel_1hot`, `reduce_tree_bitwise`,
+`reduce_tree_num`, `raminf_rply_combine`) are the first exception and stay
+unpacked (`input logic [DATA_W-1:0] src_vec_data_i [0:SRC_LEN-1]`): every stage
+of their trees indexes the lanes, and the vectors never leave the library — the
+modules at its boundary (`skmap_unit`, the generated module) do the flattening
+at their ports. The second exception is the vectors that are mapped in a memory
+component: the `vec_raminf_external_mem_*`
 vectors of `skmap_unit` and the generated module keep the unpacked struct-array
 form (the image of the VHDL `vec_ramface_rqst_t`), the vector *value* register
 ports of the generated module are typed 2d packed
@@ -194,6 +201,24 @@ RAMINF_WREN_W)::rqst_t raminf_rqst_i` (an output keeps the default variable kind
 variable, `assign` to one is fine for Verilator). The rule is only for ports: the
 arguments of a package function keep `input logic [W-1:0] x`, a net kind there is
 not legal SystemVerilog.
+
+**SystemVerilog: the elaboration checks are `final` blocks with `if` / `$fatal`,
+not `initial` ones.** The config asserts of the library and of the generated
+modules are replicas of the VHDL architecture asserts, and a VHDL assert also
+fires in synthesis — so the SV checks may not live in an `initial` block, which
+Vivado synthesis ignores. Use `final begin if (bad) $fatal(1, ...); end`. Do NOT
+write the checks as assertions: `assert final (..) else $fatal;` at module scope
+and `assert` inside a `final` block are both dropped **silently** by verilator
+5.020 unless verilator runs with `--assert`, which none of the flows here do.
+The simulation executes a `final` block when the model's `final()` is called:
+every `tb_main.cpp` calls `final()` right after the construction (and again
+before the `delete`), so a misconfiguration still stops a c++ run before its
+first clock edge; the cocotb harness of `cocotb_share/` only calls it at the end
+of the simulation, where a misconfigured verilated `tb_py_` run therefore
+reports the fatal after its (failing) tests. Keep the checks free of side
+effects — they run more than once. The checks of a test bench top itself stay
+`initial`: a test bench is never synthesized and the `initial` reports at time 0
+in every flow (the cocotb harness has no early `final()`).
 
 **Everything VHDL lives in the `hdlskel` library, not `work`.** See
 `hdldepends.toml` and `vhdl_ls.toml` at the root: the design refers to its own

@@ -223,7 +223,7 @@ module test_skmap_tree_module
   localparam int unsigned BIT_trigger_flags = (PRIV_VAR_START_trigger_flags - PRIV_VAR_BI_0)*BYTE_BITS;
   localparam int unsigned BIT_flags = (PRIV_VAR_START_flags - PRIV_VAR_BI_0)*BYTE_BITS;
 
-  initial begin
+  final begin
     if (TREE_DEPTH >= (32'h1 << 8)) $fatal(1, "test_skmap_tree_module: k register TREE_DEPTH does not fit in u8");
     if (TREE_WIDTH >= (32'h1 << 8)) $fatal(1, "test_skmap_tree_module: k register TREE_WIDTH does not fit in u8");
   end

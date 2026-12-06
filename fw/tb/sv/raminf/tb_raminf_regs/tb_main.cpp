@@ -14,6 +14,14 @@ int main(int argc, char** argv, char** envp) {
   Verilated::commandArgs(argc, argv);
   Vtb_raminf_regs* top = new Vtb_raminf_regs;
 
+  // the elaboration checks of the design (the replica of the vhdl
+  // architecture asserts) live in final blocks, final because Vivado
+  // synthesis ignores initial. Running final() once here as well executes
+  // them before the first clock edge, the way nvc reports an elaboration
+  // assert of the vhdl run; the checks are pure, so the final() before the
+  // delete below simply runs them a second time.
+  top->final();
+
   int clk = 0;
   // reset phase: 3 clock cycles with rst_n_i = 0
   for (int i = 0; i < 3; i++) {

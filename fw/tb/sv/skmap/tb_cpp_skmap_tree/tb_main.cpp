@@ -191,6 +191,14 @@ static void check(bool ok, const std::string & what) {
 int main(int argc, char** argv, char** envp) {
   Verilated::commandArgs(argc, argv);
   auto* top = new Vtb_skmap_tree_top;
+
+  // the elaboration checks of the design (the replica of the vhdl
+  // architecture asserts) live in final blocks, final because Vivado
+  // synthesis ignores initial. Running final() once here as well executes
+  // them before the first clock edge, the way nvc reports an elaboration
+  // assert of the vhdl run; the checks are pure, so the final() before the
+  // delete below simply runs them a second time.
+  top->final();
   Sim sim(top);
 
   // a few warm up cycles (the vhdl simulation starts the clock before the

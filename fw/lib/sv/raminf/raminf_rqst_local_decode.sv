@@ -35,7 +35,9 @@ module raminf_rqst_local_decode
   logic        local_rqst_wr   = 1'b0;
   logic        local_rqst_rd   = 1'b0;
 
-  initial begin
+  // elaboration check (replica of the VHDL architecture asserts), a final
+  // block for the reason explained in mux_sel_1hot.sv
+  final begin
     if (basic_pkg::ceil_log2(BASE_ADDR + LOCAL_RAMINF_DEPTH) > RAMINF_ADDR_W) begin
       $fatal(1, "RAMINF_ADDR_W too small need %0d but only have %0d",
         basic_pkg::ceil_log2(BASE_ADDR + LOCAL_RAMINF_DEPTH), RAMINF_ADDR_W);

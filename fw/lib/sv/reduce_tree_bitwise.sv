@@ -29,7 +29,9 @@ module reduce_tree_bitwise
   output logic  [DATA_W-1:0]     dst_data_o
 );
 
-  initial begin
+  // elaboration check (replica of the VHDL architecture asserts), a final
+  // block for the reason explained in mux_sel_1hot.sv
+  final begin
     if (SRC_LEN != 1 && LATENCY == 0)
       $fatal(1, "reduce_tree_bitwise: SRC_LEN = %0d requires LATENCY > 0", SRC_LEN);
   end

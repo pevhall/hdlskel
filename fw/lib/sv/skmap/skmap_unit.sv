@@ -264,9 +264,13 @@ module skmap_unit
   localparam logic [K_IMG_W-1:0] RAMFACE_K_REGS_FLAT = build_k_regs_img();
 
   // -------------------------------------------------------------------------
-  // assertions (replica of the VHDL architecture asserts)
+  // assertions (replica of the VHDL architecture asserts): FINAL blocks, not
+  // initial ones, for the reason explained in mux_sel_1hot.sv (Vivado synthesis
+  // ignores initial; the C++ tb_main calls final() right after the
+  // construction, so a misconfiguration still stops the run before its first
+  // clock edge)
   // -------------------------------------------------------------------------
-  initial begin
+  final begin
     if (EXT_MEM_LEN > 32)
       $fatal(1, "skmap_unit: EXT_MEM_LEN(%0d) above 32 exceeds the 1024 bit window of the skmap_pkg external memory helpers", EXT_MEM_LEN);
     if (REGS_VAR_LEN == 0)

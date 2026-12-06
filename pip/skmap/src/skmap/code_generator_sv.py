@@ -764,7 +764,15 @@ module {recipe.fw_module}
                 # compare as a huge number, rejecting every valid value
                 checks.append(f'if (($signed({kk.name}) > (($signed(32\'h1) << ({kk.w_sv}-1)) - 1)) || ($signed({kk.name}) < -($signed(32\'h1) << ({kk.w_sv}-1)))) $fatal(1, "{recipe.fw_module}: k register {kk.name} does not fit in s{kk.w_static}");')
         if len(checks) > 0:
-            f.w('  initial begin')
+            # a FINAL block, not an initial one: Vivado synthesis ignores
+            # initial, so these k range checks (the replica of the vhdl
+            # architecture asserts) only survive into synthesis as final.
+            # The simulation runs it when it calls final(): the C++ tb_main
+            # calls final() right after the construction, so a recipe value
+            # that does not fit its k register still stops before the first
+            # clock edge. Not an `assert final`: verilator 5.020 drops a
+            # final assertion silently unless --assert is given.
+            f.w('  final begin')
             for c in checks:
                 f.w(f'    {c}')
             f.w('  end\n')

@@ -37,7 +37,9 @@ module raminf_rply_combine
 
   localparam int unsigned FLAT_W = RAMINF_DATA_W + 2; // = $bits(rply_t) = get_flat_w (en, fail, data); $bits on a class typedef alias hits a verilator 5.020 internal error, so the width is written out
 
-  initial begin
+  // elaboration check (replica of the VHDL architecture asserts), final
+  // block for the reason explained in mux_sel_1hot.sv
+  final begin
     if ((WRKR_LEN > 1) && (LATENCY < 1))
       $fatal(1, "raminf_rply_combine: misconfigured (WRKR_LEN = %0d requires LATENCY >= 1)", WRKR_LEN);
   end

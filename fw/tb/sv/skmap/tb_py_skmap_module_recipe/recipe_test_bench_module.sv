@@ -422,7 +422,7 @@ module recipe_test_bench_module
   endfunction
   localparam logic [REGS_VAR_LEN*REGS_DATA_W-1:0] REGS_VAR_WR_INIT_FLAT = priv_build_regs_var_init_flat();
 
-  initial begin
+  final begin
     if (RO_LEN >= (32'h1 << 8)) $fatal(1, "recipe_test_bench_module: k register RO_LEN does not fit in u8");
     if (RO_VAL_W >= (32'h1 << 8)) $fatal(1, "recipe_test_bench_module: k register RO_VAL_W does not fit in u8");
     if (RW_LEN >= (32'h1 << 8)) $fatal(1, "recipe_test_bench_module: k register RW_LEN does not fit in u8");

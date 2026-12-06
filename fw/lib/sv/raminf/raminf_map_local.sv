@@ -72,7 +72,9 @@ module raminf_map_local
   logic         decode_en_rd;
   logic         decode_en_wr;
 
-  initial begin
+  // elaboration checks (replica of the VHDL architecture asserts), final
+  // blocks for the reason explained in mux_sel_1hot.sv
+  final begin
     if (LOCAL_RAMINF_DATA_W != RAMINF_DATA_W)
       $fatal(1, "raminf_map_local: width adapt is not implemented, raminf %0d bits, local %0d bits",
         RAMINF_DATA_W, LOCAL_RAMINF_DATA_W);

@@ -247,7 +247,13 @@ endmodule
 def test_k_range_check_runs(tmp_path : Path, k_s8 : int, ok : bool):
     # run the generated module with a value of the signed k: a value inside the
     # range has to simulate, a value outside has to hit the $fatal (the replica
-    # of the `assert K >= -2**(w-1)` of the vhdl module)
+    # of the `assert K >= -2**(w-1)` of the vhdl module). The check is a FINAL
+    # block (final, not initial, because Vivado synthesis ignores initial), so
+    # the simulation runs to its $finish first and the --binary main executes
+    # the final blocks when it ends: the out of range k is reported with the
+    # fatal message and the run exits non zero. The C++ test benches call
+    # final() right after the construction, which reports the same fatal
+    # before their first clock edge.
     if shutil.which('verilator') is None:
         pytest.skip('verilator not installed')
     recipe = tmp_path / 'sv_test_module.toml'
@@ -265,4 +271,6 @@ def test_k_range_check_runs(tmp_path : Path, k_s8 : int, ok : bool):
     assert res.returncode == 0, res.stderr
     run = subprocess.run([str(tmp_path / 'obj' / 'Vsv_test_top')],
                          capture_output = True, text = True)
-    assert ('elaborated' in run.stdout) == ok, run.stdout + run.stderr
+    fatal = 'does not fit in s8' in (run.stdout + run.stderr)
+    assert fatal == (not ok), run.stdout + run.stderr
+    assert (run.returncode == 0) == ok, run.stdout + run.stderr
