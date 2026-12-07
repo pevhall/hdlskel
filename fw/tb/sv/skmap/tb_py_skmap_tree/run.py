@@ -30,7 +30,7 @@ if 0:
     sys.exit()
 
 # the -G parameters are the parameters of the vhdl testbench generics, with the
-# names of the system verilog library (ramface became raminf). The latency of the
+# names of the system verilog library (ramface became ramface). The latency of the
 # tree is left to the default of the top, which works it out of the module and
 # reply combine latencies the way the RAMFACE_LATENCY generic of the vhdl top
 # does, and tbskel.ramface reads it from the dut
@@ -40,8 +40,8 @@ parameters = {
     # "TREE_DEPTH"     : 3,
     # "TREE_WIDTH"     : 1,
     "SKMAP_BYTE_ALIGN" : 1,
-    "RAMINF_ADDR_W"    : 30,
-    "RAMINF_DATA_W"    : 32,
+    "RAMFACE_ADDR_W"    : 30,
+    "RAMFACE_DATA_W"    : 32,
 }
 
 run_cocotb(
@@ -57,7 +57,7 @@ run_cocotb(
     generics      = parameters,
     plusargs      = {"run_server" : args.server},
     # -g of this design crashes the verilated simulation without it (the trace
-    # init of verilator 5.020 writes the parameters of the raminf_pkg::Raminf
+    # init of verilator 5.020 writes the parameters of the sksv_ramface_pkg::Ramface
     # class scopes past the table it allocated for them), the depth stops the
     # wave before those scopes, which hold no signal, see run_cocotb
     verilator_trace_depth = 7,

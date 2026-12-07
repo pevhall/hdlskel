@@ -2,12 +2,12 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.basic_pkg.all;
-use work.vec_pkg.all;
+use work.skhd_basic_pkg.all;
+use work.skhd_vec_pkg.all;
 
-use work.ramface_pkg.all;
+use work.skhd_ramface_pkg.all;
 
-use work.ramface_regs_rw_ipkg;
+use work.skhd_ramface_regs_rw_ipkg;
 
 entity tb_ramface_regs_viv is
   generic(
@@ -20,7 +20,7 @@ architecture sim of tb_ramface_regs_viv is
   constant RAMFACE_WREN_W : natural := RAMFACE_DATA_W/8;
   constant REGS_DATA_W : natural := 32;
   constant REGS_RW_LEN : natural := 16#20#;
-  constant REGS_LATENCY : natural := ramface_regs_rw_ipkg.LATENCY;
+  constant REGS_LATENCY : natural := skhd_ramface_regs_rw_ipkg.LATENCY;
   constant RPLY_COMBINE_LATENCY : natural := 3;
   constant LATENCY : natural := REGS_LATENCY + rply_combine_latency;
 
@@ -80,7 +80,7 @@ begin
     end if;
   end process;
 
-  i_ramface_regs_k : entity work.ramface_regs_k
+  i_ramface_regs_k : entity work.skhd_ramface_regs_k
   generic map (
     BASE_ADDR      => BASE_ADDR_REGS_K,
     RAMFACE_ADDR_W => RAMFACE_ADDR_W,
@@ -98,7 +98,7 @@ begin
   );
   --
   --
-  -- i_ramface_regs_rw : entity work.ramface_regs_rw
+  -- i_ramface_regs_rw : entity work.skhd_ramface_regs_rw
   -- generic map (
   --   BASE_ADDR      => BASE_ADDR_REGS_RW,
   --   RAMFACE_ADDR_W => RAMFACE_ADDR_W,
@@ -120,7 +120,7 @@ begin
   --
   -- regs_rd_data <= regs_wr_data;
 
-  i_ramface_rply_combine : entity work.ramface_rply_combine
+  i_ramface_rply_combine : entity work.skhd_ramface_rply_combine
   generic map (
     RAMFACE_DATA_W  => RAMFACE_DATA_W,
     WRKR_LEN    => 2,

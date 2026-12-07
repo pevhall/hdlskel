@@ -15,7 +15,7 @@ imports (the generated module itself is test_skmap_tree_module_autogen.py, run.p
 regenerates it from the recipe of the vhdl test bench).
 
 The one thing the two tops still differ in is the latency: the vhdl top names its
-bus RAMFACE_*, the system verilog library renamed it to RAMINF_*, and tb_skmap_tree
+bus RAMFACE_*, the system verilog library renamed it to RAMFACE_*, and tb_skmap_tree
 counts it one cycle differently (see the header comment of
 tb_skmap_tree_cocotb_top.sv, which is the top of this run and names it the way the
 vhdl top does). tbskel.ramface reads the latency out of the dut, so it has to be
@@ -26,17 +26,17 @@ from tbskel.sv_dut import vhdl_like_dut
 
 vhdl_like_dut(
     views = {
-        "ramface_ce_i"    : "raminf_ce_i",
+        "ramface_ce_i"    : "ramface_ce_i",
         "ramface_rqst_i"  : {
-            "en"   : "raminf_rqst_vld_i",
-            "addr" : "raminf_rqst_addr_i",
-            "wren" : "raminf_rqst_wren_i",
-            "data" : "raminf_rqst_data_i",
+            "en"   : "ramface_rqst_vld_i",
+            "addr" : "ramface_rqst_addr_i",
+            "wren" : "ramface_rqst_wren_i",
+            "data" : "ramface_rqst_data_i",
         },
         "ramface_rply_o"  : {
-            "en"   : "raminf_rply_vld_o",
-            "fail" : "raminf_rply_error_o",
-            "data" : "raminf_rply_data_o",
+            "en"   : "ramface_rply_vld_o",
+            "fail" : "ramface_rply_error_o",
+            "data" : "ramface_rply_data_o",
         },
     },
     # the latency of the tree, the generic of the vhdl dut that tbskel.ramface

@@ -2,16 +2,16 @@
 skmap module.
 
 The generated module is the system verilog twin of the VHDL module emitted by
-`code_generator_vhdl.py`. It instantiates `skmap_unit.sv` (the system verilog
-replica of the VHDL `skmap_module`, fw/lib/sv/skmap) and implements the access
+`code_generator_vhdl.py`. It instantiates `sksv_skmap_module.sv` (the system verilog
+replica of the VHDL `skhd_skmap_module`, fw/lib/sv/skmap) and implements the access
 behaviour of the variable registers (`ro` / `rw` / `wt` / `rc`, flag groups)
-around it, exactly like the VHDL generator instantiates `skmap_module` and
+around it, exactly like the VHDL generator instantiates `skhd_skmap_module` and
 calls the `skmap_map_acc_*` procedures.
 
 Geometry is computed inside the module (like the VHDL does with its generic
 map): the byte placement of a register depends on the SKMAP_BYTE_ALIGN,
-RAMINF_DATA_W and SKMAP_KIDS_LEN parameters, so the module contains a replica
-of the `skmap_map_acc_pkg` byte placement functions (`priv_byte_start` /
+RAMFACE_DATA_W and SKMAP_KIDS_LEN parameters, so the module contains a replica
+of the `skhd_skmap_map_acc_pkg` byte placement functions (`priv_byte_start` /
 `priv_byte_next` / `priv_elem_start`, ...) and derives every byte position
 from them. The start address of every register of the map (head, k, var and
 every single register) is exposed as a localparam named `ADDR_BYTES_*`, so the
@@ -20,9 +20,9 @@ placement logic. `ADDR_BYTES_BASE_REGS_K` / `ADDR_BYTES_BASE_REGS_VAR` are the
 region bases the software computes from the module head, `ADDR_BYTES_<reg>`
 are the start addresses of the individual registers.
 
-Scope (same as skmap_unit.sv, §9 of agent.md): external memories (`mem`
-recipes) are mapped like the VHDL does, one raminf_map_local per memory inside
-skmap_unit, with the equal data width restriction of the VHDL width adapters
+Scope (same as sksv_skmap_module.sv, §9 of agent.md): external memories (`mem`
+recipes) are mapped like the VHDL does, one sksv_ramface_map_local per memory inside
+sksv_skmap_module, with the equal data width restriction of the VHDL width adapters
 (all the memories must have the data width of the bus). The rest of the
 register map is supported with these mapping rules:
 
@@ -32,7 +32,7 @@ register map is supported with these mapping rules:
     `NAME[i*w +: w]`.
   * The VHDL `_i` / `_o` port suffixes are kept, the wt trigger stays
     `NAME_trigger_o` and the rc clear `NAME_clear_o`.
-  * The bus is the raminf interface of `raminf_pkg` (the system verilog name
+  * The bus is the ramface interface of `sksv_ramface_pkg` (the system verilog name
     of ramface, en -> vld, fail -> error).
   * Types are flat vectors (`logic [w-1:0]`); the uint / sint / bits / flag /
     char distinction of the recipe lives in the software drivers, not in the
@@ -79,7 +79,7 @@ def op_to_sv_source(op : BultiInOperation) -> str:
 def to_sv_source(node : ResolvableT) -> str:
     """Render a ResolvableT tree as a system verilog expression. Recipe names
     (ipkg / k) resolve to the generated parameter of the same name, the recipe
-    built-ins to the raminf_pkg equivalents."""
+    built-ins to the sksv_ramface_pkg equivalents."""
     if isinstance(node, bool):
         return str(int(node))
     if isinstance(node, int):
@@ -89,8 +89,8 @@ def to_sv_source(node : ResolvableT) -> str:
     if isinstance(node, ResolvableFunctionBuiltIn):
         args = [to_sv_source(p) for p in node.params]
         match node.func.name:
-            case 'clog2': return f'basic_pkg::ceil_log2({args[0]})'
-            case 'cdiv' : return f'basic_pkg::ceil_div({args[0]}, {args[1]})'
+            case 'clog2': return f'$clog2({args[0]})'
+            case 'cdiv' : return f'sksv_basic_pkg::ceil_div({args[0]}, {args[1]})'
             case _:
                 raise _unsupported(f'the ${node.func.name} built-in (float built-ins have no meaning in the firmware map geometry)')
         assert False
@@ -113,12 +113,12 @@ def _static_int(v : ResolvableT) -> Optional[int]:
 def id_image(id_str : str) -> str:
     """The 64 bit skmap id image: the string in little endian byte order, the
     first character at the least significant byte (the replica of
-    skmap_pkg.to_skmap_id, the same image the vhdl head carries)."""
+    sksv_skmap_pkg.to_skmap_id, the same image the vhdl head carries)."""
     b = id_str.encode()
     assert len(b) <= SKMAP_ID_BYTES
     return "64'h" + '%016X' % int.from_bytes(b.ljust(SKMAP_ID_BYTES, b'\0'), 'little')
 
-# the skmap_pkg acc encoding (priv_acc_to_int of the vhdl skmap_pkg)
+# the sksv_skmap_pkg acc encoding (priv_acc_to_int of the vhdl sksv_skmap_pkg)
 ACC_INT = {Acc.na: 0, Acc.k: 1, Acc.ro: 2, Acc.rc: 3, Acc.rw: 4, Acc.wt: 5}
 
 def _max_expr(exprs : list[str]) -> str:
@@ -138,7 +138,7 @@ class SvReg:
     """One register of the recipe (k or var) prepared for emission.
 
     The geometry (byte positions) is *not* computed here, the generated module
-    computes it (it depends on the SKMAP_BYTE_ALIGN / RAMINF_DATA_W /
+    computes it (it depends on the SKMAP_BYTE_ALIGN / RAMFACE_DATA_W /
     SKMAP_KIDS_LEN parameters); this class carries the rendered system
     verilog width expressions, port names and the names of the geometry
     localparams the module derives.
@@ -222,9 +222,9 @@ class SvMem:
         self.acc_int    = ACC_INT[mem.acc]
         self.is_ro      = mem.acc in (Acc.ro, Acc.k)
         # address bits of the memory (clamped to 1: system verilog ranges
-        # cannot be empty, the same clamp skmap_unit applies)
+        # cannot be empty, the same clamp sksv_skmap_module applies)
         self.addr_w_sv = (f'(({self.depth_sv}) <= 1 ? 1 : '
-                          f'basic_pkg::ceil_log2({self.depth_sv}))')
+                          f'$clog2({self.depth_sv}))')
 
 class SvK(SvReg):
     def __init__(self, k : RecipeK):
@@ -312,7 +312,7 @@ def generate_sv_module(recipe_file : Path, sv_file : Path):
     if len(recipe.var) == 0:
         raise RuntimeError(
             f'{recipe.name}: the system verilog generator needs at least one variable '
-            f'register (REGS_VAR_LEN = 0 would make the skmap_unit variable bank ports '
+            f'register (REGS_VAR_LEN = 0 would make the sksv_skmap_module variable bank ports '
             f'zero length)')
 
     ks   : list[SvK]   = [SvK(k) for k in recipe.k]
@@ -332,53 +332,53 @@ def generate_sv_module(recipe_file : Path, sv_file : Path):
 //
 // System verilog skmap module (the twin of the vhdl module the skmap vhdl
 // generator emits): the read only map image (head ++ kids ++ sub ++ k) lives
-// in the k bank of the skmap_unit instance, the variable registers are
-// answered by this module through the regs_var_* ports of the skmap_unit with
+// in the k bank of the sksv_skmap_module instance, the variable registers are
+// answered by this module through the regs_var_* ports of the sksv_skmap_module with
 // the access behaviour of the recipe (ro / rw / wt / rc, flag groups).
 //
 // The start address of every register is a localparam (ADDR_BYTES_*),
 // computed by the geometry functions below: a replica of the vhdl
-// skmap_map_acc_pkg byte placement and of the layout rules the python / c++
+// skhd_skmap_map_acc_pkg byte placement and of the layout rules the python / c++
 // drivers apply, so the addresses of the generated drivers are exactly these.
 //
 // Like the packages of the library, this module keeps its imports at module
 // scope (IEEE 1800-2017 §26.3, the header list before the #): they reach the
 // ports and parameters above and do not leak into the compilation unit.
 // hdldepends orders the files of a project over these imports, so a file which
-// uses the symbols of basic_pkg / raminf_pkg / skmap_pkg names them here.
+// uses the symbols of sksv_basic_pkg / sksv_ramface_pkg / sksv_skmap_pkg names them here.
 
 `default_nettype none
 
 module {recipe.fw_module}
-  import basic_pkg::*;
-  import raminf_pkg::*;
-  import skmap_pkg::*; #(''')
+  import sksv_basic_pkg::*;
+  import sksv_ramface_pkg::*;
+  import sksv_skmap_pkg::*; #(''')
 
         # ------------------------------------------------------------------
         # parameters
         # ------------------------------------------------------------------
         params : list[str] = []
-        # replica of skmap_module_ipkg.get_RAMFACE_LATENCY: the maximum reply
+        # replica of skhd_skmap_module_ipkg.get_RAMFACE_LATENCY: the maximum reply
         # latency over the regs bank and the map_local of every memory, plus
         # the reply combine latency of the workers (the worker count is a
         # generation time constant, the latencies are expressions)
-        lat_exprs : list[str] = ['raminf_pkg::RAMINF_REGS_LATENCY']
-        lat_exprs += [f'({mv.latency_sv} + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)' for mv in mems]
-        params.append(f'''  // skmap geometry and raminf bus (the vhdl generics of the generated module)
+        lat_exprs : list[str] = ['sksv_ramface_pkg::RAMFACE_REGS_LATENCY']
+        lat_exprs += [f'({mv.latency_sv} + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)' for mv in mems]
+        params.append(f'''  // skmap geometry and ramface bus (the vhdl generics of the generated module)
   parameter int unsigned BASE_ADDR              = 0,
   parameter int unsigned SKMAP_KIDS_LEN         = 0,
   parameter logic [SKMAP_KIDS_LEN*32==0 ? 31 : SKMAP_KIDS_LEN*32-1:0] SKMAP_KIDS_FLAT = '0,
   parameter int unsigned SKMAP_BYTE_ALIGN       = 1,
-  parameter int unsigned RAMINF_ADDR_W          = 16,
+  parameter int unsigned RAMFACE_ADDR_W          = 16,
   // no default for the data width, the user of the module gives the width of
-  // the raminf this module hangs on (Raminf::DATA_W has no default either)
-  parameter int unsigned RAMINF_DATA_W,
-  parameter int unsigned RAMINF_WREN_W          = RAMINF_DATA_W/8,
-  // replica of skmap_module_ipkg.get_RAMFACE_LATENCY: the regs latency and the
+  // the ramface this module hangs on (Ramface::DATA_W has no default either)
+  parameter int unsigned RAMFACE_DATA_W,
+  parameter int unsigned RAMFACE_WREN_W          = RAMFACE_DATA_W/8,
+  // replica of skhd_skmap_module_ipkg.get_RAMFACE_LATENCY: the regs latency and the
   // external memory latencies, plus the reply combine latency
-  parameter int unsigned RAMINF_LATENCY         =
+  parameter int unsigned RAMFACE_LATENCY         =
       {_max_expr(lat_exprs)}
-      + raminf_pkg::raminf_rply_combine_get_latency({2+len(mems)})''')
+      + sksv_ramface_pkg::ramface_rply_combine_get_latency({2+len(mems)})''')
         # the ipkg values of the recipe (the constants of the vhdl
         # {name}_ipkg, they can be used by the type / init expressions of the
         # registers). String values are vhdl characters used by the software
@@ -404,9 +404,9 @@ module {recipe.fw_module}
         f.w(''') (
   input  wire logic clk_i,
 
-  input  wire logic raminf_ce_i,
-  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
-  output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o,''')
+  input  wire logic ramface_ce_i,
+  input  wire Ramface #(RAMFACE_DATA_W, RAMFACE_ADDR_W, RAMFACE_WREN_W)::rqst_t ramface_rqst_i,
+  output Ramface #(RAMFACE_DATA_W)::rply_t ramface_rply_o,''')
 
         # ------------------------------------------------------------------
         # variable register ports
@@ -446,10 +446,10 @@ module {recipe.fw_module}
         # / data free rqst_ro_t of the vhdl ramface_rqst_ro_t)
         # ------------------------------------------------------------------
         for mv in mems:
-            rqst_typ = (f'Raminf #({mv.width_sv}, {mv.addr_w_sv}, {mv.width_sv}/8)::'
+            rqst_typ = (f'Ramface #({mv.width_sv}, {mv.addr_w_sv}, {mv.width_sv}/8)::'
                         + ('rqst_ro_t' if mv.is_ro else 'rqst_t'))
             port_lines.append((f'output {rqst_typ} {mv.name}_rqst_o', f'{mv.name} request ({mv.desc})'))
-            port_lines.append((f'input  wire Raminf #({mv.width_sv})::rply_t {mv.name}_rply_i', f'{mv.name} reply'))
+            port_lines.append((f'input  wire Ramface #({mv.width_sv})::rply_t {mv.name}_rply_i', f'{mv.name} reply'))
 
         for ii, (code, desc) in enumerate(port_lines):
             last = ii == len(port_lines)-1
@@ -460,12 +460,12 @@ module {recipe.fw_module}
   // -------------------------------------------------------------------------
   // skmap head (fixed by the recipe)
   // -------------------------------------------------------------------------
-  localparam logic [skmap_pkg::SKMAP_ID_W-1:0] SKMAP_ID       = {id_image(recipe.id)};
+  localparam logic [sksv_skmap_pkg::SKMAP_ID_W-1:0] SKMAP_ID       = {id_image(recipe.id)};
   localparam int unsigned                      SKMAP_VERSION  = {recipe.version};
   localparam int unsigned                      SKMAP_CHECKSUM = 32'h{int(recipe.checksum_str(), 16):08X};
 
   // -------------------------------------------------------------------------
-  // map geometry functions (replica of the vhdl skmap_map_acc_pkg byte
+  // map geometry functions (replica of the vhdl skhd_skmap_map_acc_pkg byte
   // placement: every element starts at a byte aligned to
   // maximum(promote_to_sw_w(width)/8, BYTE_ALIGN), occupies ceil(width/8)
   // bytes and is followed by its alignment: the rules the python / c++
@@ -542,7 +542,7 @@ module {recipe.fw_module}
         # SKMAP_SIZE_RESERVED / SKMAP_SIZE_RESERVED_BASE_REGS)
         # ------------------------------------------------------------------
         def _reserved_expr(v) -> str:
-            return str(v) if isinstance(v, int) else f'skmap_pkg::{v}'
+            return str(v) if isinstance(v, int) else f'sksv_skmap_pkg::{v}'
         f.w(f'''  // size reservations (recipe fw_opts, replica of the vhdl ipkg constants)
   localparam int unsigned SKMAP_SIZE_RESERVED           = {_reserved_expr(recipe.fw_opts.size_reserved)};
   localparam int unsigned SKMAP_SIZE_RESERVED_BASE_REGS = {_reserved_expr(recipe.fw_opts.size_reserved_base_regs)};''')
@@ -579,7 +579,7 @@ module {recipe.fw_module}
 
         # k flat image
         f.w('''
-  // the k image the skmap_unit reports after head ++ kids ++ sub (replica of
+  // the k image the sksv_skmap_module reports after head ++ kids ++ sub (replica of
   // get_REGS_K_INT: every value placed at its chain position)
   localparam int unsigned K_IMG_W = (REGS_K_LEN == 0) ? 32 : REGS_K_LEN*REGS_DATA_W;
 
@@ -606,23 +606,23 @@ module {recipe.fw_module}
         # sub / region geometry
         # ------------------------------------------------------------------
         f.w(f'''  // -------------------------------------------------------------------------
-  // skmap sub and region geometry (replica of the skmap_unit.sv localparams,
-  // which is the replica of skmap_module_ipkg.head_and_k_len)
+  // skmap sub and region geometry (replica of the sksv_skmap_module.sv localparams,
+  // which is the replica of skhd_skmap_module_ipkg.head_and_k_len)
   // -------------------------------------------------------------------------
-  localparam int unsigned SKMAP_SUB_NO_PAD_LEN  = skmap_pkg::skmap_sub_byte_align_len(SKMAP_BYTE_ALIGN)
-                                                 + skmap_pkg::SKMAP_SUB_EXTERNAL_MEM_LEN*{len(mems)};
-  localparam int unsigned SKMAP_SUBHEAD_PAD_LEN = raminf_pkg::raminf_get_ram_pad(
-      skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN + REGS_K_LEN + SKMAP_SUB_NO_PAD_LEN,
-      REGS_DATA_W, RAMINF_DATA_W);
+  localparam int unsigned SKMAP_SUB_NO_PAD_LEN  = sksv_skmap_pkg::skmap_sub_byte_align_len(SKMAP_BYTE_ALIGN)
+                                                 + sksv_skmap_pkg::SKMAP_SUB_EXTERNAL_MEM_LEN*{len(mems)};
+  localparam int unsigned SKMAP_SUBHEAD_PAD_LEN = sksv_ramface_pkg::ramface_get_ram_pad(
+      sksv_skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN + REGS_K_LEN + SKMAP_SUB_NO_PAD_LEN,
+      REGS_DATA_W, RAMFACE_DATA_W);
   localparam int unsigned SKMAP_SUB_LEN         = SKMAP_SUB_NO_PAD_LEN + SKMAP_SUBHEAD_PAD_LEN;
-  localparam int unsigned RAMFACE_K_SKMAP_LEN   = skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN
+  localparam int unsigned RAMFACE_K_SKMAP_LEN   = sksv_skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN
                                                   + SKMAP_SUB_LEN + REGS_K_LEN;
-  localparam int unsigned HEAD_AND_K_LEN        = raminf_pkg::raminf_get_local_depth(
-      RAMFACE_K_SKMAP_LEN, REGS_DATA_W, RAMINF_DATA_W);
+  localparam int unsigned HEAD_AND_K_LEN        = sksv_ramface_pkg::ramface_get_local_depth(
+      RAMFACE_K_SKMAP_LEN, REGS_DATA_W, RAMFACE_DATA_W);
 ''')
 
         # ------------------------------------------------------------------
-        # external memory geometry (replica of the skmap_module
+        # external memory geometry (replica of the skhd_skmap_module
         # EXTERNAL_MEM_BASE_ADDR_OFF / EXTERNAL_MEM_BASE_ADDRS and of the
         # skmap_get_external_mem_max_* helpers)
         # ------------------------------------------------------------------
@@ -643,20 +643,20 @@ module {recipe.fw_module}
   localparam int unsigned EXT_MEM_DATA_W_MAX   = {_max_expr([f'EXT_MEM{ii}_DATA_W' for ii in range(len(mems))])};
   localparam int unsigned EXT_MEM_ADDR_W_MAX   = {_max_expr([f'EXT_MEM{ii}_ADDR_W' for ii in range(len(mems))])};
   localparam int unsigned EXT_MEM_WREN_W_MAX   = EXT_MEM_DATA_W_MAX/8;
-  // base address offset of the memory regions (skmap_module_ipkg
+  // base address offset of the memory regions (skhd_skmap_module_ipkg
   // priv_EXTERNAL_MEM_BASE_ADDR_OFF), memory ii boots at
   // BASE_ADDR + (ii+1)*EXT_MEM_BASE_ADDR_OFF
-  localparam int unsigned EXT_MEM_BASE_ADDR_OFF = skmap_pkg::skmap_ext_mem_base_addr_off(
+  localparam int unsigned EXT_MEM_BASE_ADDR_OFF = sksv_skmap_pkg::skmap_ext_mem_base_addr_off(
       EXT_MEM_MAX_SIZE, SKMAP_SIZE_RESERVED_BASE_REGS);''')
         else:
-            # the empty vec ports of the skmap_unit instance need the types of
-            # the dummy element (the defaults of the skmap_unit parameters)
+            # the empty vec ports of the sksv_skmap_module instance need the types of
+            # the dummy element (the defaults of the sksv_skmap_module parameters)
             f.w('''  // no external memory: the one element dummy of the empty vec ports of the
-  // skmap_unit (the zero length vhdl vec)
+  // sksv_skmap_module (the zero length vhdl vec)
   localparam int unsigned EXT_MEM_LEN        = 0;
-  localparam int unsigned EXT_MEM_DATA_W_MAX = RAMINF_DATA_W;
+  localparam int unsigned EXT_MEM_DATA_W_MAX = RAMFACE_DATA_W;
   localparam int unsigned EXT_MEM_ADDR_W_MAX = 1;
-  localparam int unsigned EXT_MEM_WREN_W_MAX = RAMINF_DATA_W/8;''')
+  localparam int unsigned EXT_MEM_WREN_W_MAX = RAMFACE_DATA_W/8;''')
 
 
         # ------------------------------------------------------------------
@@ -666,7 +666,7 @@ module {recipe.fw_module}
   // byte chain of the variable registers (byte offsets from BASE_ADDR, the
   // chain starts at the end of the read only k bank)
   // -------------------------------------------------------------------------
-  localparam int unsigned PRIV_VAR_BI_0 = HEAD_AND_K_LEN*skmap_pkg::SKMAP_WORD_BYTES;''')
+  localparam int unsigned PRIV_VAR_BI_0 = HEAD_AND_K_LEN*sksv_skmap_pkg::SKMAP_WORD_BYTES;''')
         for ii, vv in enumerate(vars):
             vv.emit_idx = ii
             vv.bi_prev  = f'PRIV_VAR_BI_{ii}'
@@ -687,19 +687,19 @@ module {recipe.fw_module}
   // -------------------------------------------------------------------------
   localparam int unsigned ADDR_BYTES_BASE_REGS_HEAD = BASE_ADDR;
   localparam int unsigned ADDR_BYTES_BASE_REGS_K    = BASE_ADDR
-      + (skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN + SKMAP_SUB_LEN)*skmap_pkg::SKMAP_WORD_BYTES;
+      + (sksv_skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN + SKMAP_SUB_LEN)*sksv_skmap_pkg::SKMAP_WORD_BYTES;
   localparam int unsigned ADDR_BYTES_BASE_REGS_VAR  = BASE_ADDR
-      + HEAD_AND_K_LEN*skmap_pkg::SKMAP_WORD_BYTES;''')
+      + HEAD_AND_K_LEN*sksv_skmap_pkg::SKMAP_WORD_BYTES;''')
         for kk in ks:
             f.w(f'  localparam int unsigned ADDR_BYTES_{kk.name} = ADDR_BYTES_BASE_REGS_K + {kk.start};')
         for vv in vars:
             f.w(f'  localparam int unsigned ADDR_BYTES_{vv.name} = ADDR_BYTES_BASE_REGS_VAR + ({vv.start} - PRIV_VAR_BI_0);')
         for ii, mv in enumerate(mems):
             f.w(f'  localparam int unsigned ADDR_BYTES_{mv.name} = BASE_ADDR + {ii+1}*EXT_MEM_BASE_ADDR_OFF;')
-        f.w(f'''  localparam int unsigned ADDR_BYTES_END = ADDR_BYTES_BASE_REGS_VAR + REGS_VAR_LEN*skmap_pkg::SKMAP_WORD_BYTES;
+        f.w(f'''  localparam int unsigned ADDR_BYTES_END = ADDR_BYTES_BASE_REGS_VAR + REGS_VAR_LEN*sksv_skmap_pkg::SKMAP_WORD_BYTES;
 
   // start bit of every variable register inside the 32 bit register image
-  // exchanged with the skmap_unit''')
+  // exchanged with the sksv_skmap_module''')
         for vv in vars:
             f.w(f'  localparam int unsigned {vv.bit_name} = ({vv.start} - PRIV_VAR_BI_0)*BYTE_BITS;')
         f.w('')
@@ -712,7 +712,7 @@ module {recipe.fw_module}
             f.w('''  // -------------------------------------------------------------------------
   // init values of the variable registers (replica of get_REGS_VAR_WR_INIT of
   // the vhdl generator: the values travel to the regs_rw bank of the
-  // skmap_unit, which re-presents them on regs_var_wr_data)
+  // sksv_skmap_module, which re-presents them on regs_var_wr_data)
   // -------------------------------------------------------------------------
   function automatic logic [REGS_VAR_LEN*REGS_DATA_W-1:0] priv_build_regs_var_init_flat();
     logic [REGS_VAR_LEN*REGS_DATA_W-1:0] r;
@@ -778,13 +778,13 @@ module {recipe.fw_module}
             f.w('  end\n')
 
         # ------------------------------------------------------------------
-        # the skmap_unit instance
+        # the sksv_skmap_module instance
         # ------------------------------------------------------------------
         f.w('''  // -------------------------------------------------------------------------
   // the skmap register map: read only bank (head ++ kids ++ sub ++ k) and the
   // read/write bank of the REGS_VAR_LEN variable registers
   // -------------------------------------------------------------------------
-  localparam int unsigned REGS_WREN_W = REGS_DATA_W*RAMINF_WREN_W/RAMINF_DATA_W;
+  localparam int unsigned REGS_WREN_W = REGS_DATA_W*RAMFACE_WREN_W/RAMFACE_DATA_W;
   localparam int unsigned VAR_IMG_W   = REGS_VAR_LEN*REGS_DATA_W;
 
   // the variable register bank as flat packed vectors (the convention of the
@@ -798,24 +798,24 @@ module {recipe.fw_module}
   logic [REGS_VAR_LEN*REGS_WREN_W-1:0] regs_var_wr_wren_flat;
   logic [VAR_IMG_W-1:0] regs_var_rd_data_flat;
 
-  // the external memory face of the skmap_unit (the vhdl
-  // vec_ramface_external_mem signals): an array of raminf structs is the
+  // the external memory face of the sksv_skmap_module (the vhdl
+  // vec_ramface_external_mem signals): an array of ramface structs is the
   // system verilog image of the vhdl vec_ramface_rqst_t / vec_ramface_rply_t,
   // these vectors are mapped in memory components so they keep the unpacked
   // array form (the flat packed convention applies to the signals that are
   // not mapped in a memory)
   localparam int unsigned EXT_MEM_VEC_LEN = (EXT_MEM_LEN > 0 ? EXT_MEM_LEN : 1);
-  Raminf #(EXT_MEM_DATA_W_MAX, EXT_MEM_ADDR_W_MAX, EXT_MEM_WREN_W_MAX)::rqst_t vec_raminf_external_mem_rqst [0:EXT_MEM_VEC_LEN-1];
-  logic [EXT_MEM_VEC_LEN-1:0] vec_raminf_external_mem_rqst_en_rd;
-  logic [EXT_MEM_VEC_LEN-1:0] vec_raminf_external_mem_rqst_en_wr;
-  Raminf #(EXT_MEM_DATA_W_MAX)::rply_t vec_raminf_external_mem_rply [0:EXT_MEM_VEC_LEN-1];
+  Ramface #(EXT_MEM_DATA_W_MAX, EXT_MEM_ADDR_W_MAX, EXT_MEM_WREN_W_MAX)::rqst_t vec_ramface_external_mem_rqst [0:EXT_MEM_VEC_LEN-1];
+  logic [EXT_MEM_VEC_LEN-1:0] vec_ramface_external_mem_rqst_en_rd;
+  logic [EXT_MEM_VEC_LEN-1:0] vec_ramface_external_mem_rqst_en_wr;
+  Ramface #(EXT_MEM_DATA_W_MAX)::rply_t vec_ramface_external_mem_rply [0:EXT_MEM_VEC_LEN-1];
 ''')
         if len(mems) == 0:
             # the dummy memory never replies (the per memory reply mapping the
             # generator emits for the mem entries covers the other case)
-            f.w('  assign vec_raminf_external_mem_rply[0] = \'0;')
+            f.w('  assign vec_ramface_external_mem_rply[0] = \'0;')
         f.w('''
-  skmap_unit #(
+  sksv_skmap_module #(
     .SKMAP_VERSION         (SKMAP_VERSION),
     .SKMAP_CHECKSUM        (SKMAP_CHECKSUM),
     .SKMAP_ID              (SKMAP_ID),
@@ -837,7 +837,7 @@ module {recipe.fw_module}
             def _emit(name : str, w : int, values : list[str]):
                 # the shift keeps the width of its left operand, so every term
                 # is widened to the full flat (len(values)*w bits, the width
-                # of the parameter of skmap_unit)
+                # of the parameter of sksv_skmap_module)
                 n = w*len(values)
                 mask = '0'*(n//4 - w//4) + 'F'*(w//4)
                 terms = [f"(({n}\'h{mask} & {n}\'({x})) << {w*ii})" for ii, x in enumerate(values)]
@@ -855,19 +855,19 @@ module {recipe.fw_module}
         if uses_init:
             f.w('    .REGS_VAR_WR_INIT_FLAT (REGS_VAR_WR_INIT_FLAT),')
         f.w('''    .BASE_ADDR             (BASE_ADDR),
-    .RAMINF_ADDR_W         (RAMINF_ADDR_W),
-    .RAMINF_DATA_W         (RAMINF_DATA_W),
-    .RAMINF_WREN_W         (RAMINF_WREN_W),
-    .RAMINF_LATENCY        (RAMINF_LATENCY)
-  ) i_skmap_unit (
+    .RAMFACE_ADDR_W         (RAMFACE_ADDR_W),
+    .RAMFACE_DATA_W         (RAMFACE_DATA_W),
+    .RAMFACE_WREN_W         (RAMFACE_WREN_W),
+    .RAMFACE_LATENCY        (RAMFACE_LATENCY)
+  ) i_sksv_skmap_module (
     .clk_i              (clk_i),
-    .raminf_ce_i        (raminf_ce_i),
-    .raminf_rqst_i      (raminf_rqst_i),
-    .raminf_rply_o      (raminf_rply_o),
-    .vec_raminf_external_mem_rqst_o     (vec_raminf_external_mem_rqst),
-    .vec_raminf_external_mem_rqst_en_rd_o (vec_raminf_external_mem_rqst_en_rd),
-    .vec_raminf_external_mem_rqst_en_wr_o (vec_raminf_external_mem_rqst_en_wr),
-    .vec_raminf_external_mem_rply_i     (vec_raminf_external_mem_rply),
+    .ramface_ce_i        (ramface_ce_i),
+    .ramface_rqst_i      (ramface_rqst_i),
+    .ramface_rply_o      (ramface_rply_o),
+    .vec_ramface_external_mem_rqst_o     (vec_ramface_external_mem_rqst),
+    .vec_ramface_external_mem_rqst_en_rd_o (vec_ramface_external_mem_rqst_en_rd),
+    .vec_ramface_external_mem_rqst_en_wr_o (vec_ramface_external_mem_rqst_en_wr),
+    .vec_ramface_external_mem_rply_i     (vec_ramface_external_mem_rply),
     .regs_var_wr_wren_o (regs_var_wr_wren_flat),
     .regs_var_wr_data_o (regs_var_wr_data_flat),
     .regs_var_rd_data_i (regs_var_rd_data_flat)
@@ -883,15 +883,15 @@ module {recipe.fw_module}
             f.w(f'''  // ---- {mv.name} ----''')
             if mv.is_ro:
                 # replica of the vhdl: a ro memory only sees the read strobe
-                f.w(f'''  assign {mv.name}_rqst_o.vld  = vec_raminf_external_mem_rqst_en_rd[{ii}];''')
+                f.w(f'''  assign {mv.name}_rqst_o.vld  = vec_ramface_external_mem_rqst_en_rd[{ii}];''')
             else:
-                f.w(f'''  assign {mv.name}_rqst_o.vld  = vec_raminf_external_mem_rqst[{ii}].vld;
-  assign {mv.name}_rqst_o.wren = ({mv.width_sv}/8)'(vec_raminf_external_mem_rqst[{ii}].wren);
-  assign {mv.name}_rqst_o.data = {mv.width_sv}'(vec_raminf_external_mem_rqst[{ii}].data);''')
-            f.w(f'''  assign {mv.name}_rqst_o.addr = {mv.addr_w_sv}'(vec_raminf_external_mem_rqst[{ii}].addr);
-  assign vec_raminf_external_mem_rply[{ii}].vld   = {mv.name}_rply_i.vld;
-  assign vec_raminf_external_mem_rply[{ii}].error = {mv.name}_rply_i.error;
-  assign vec_raminf_external_mem_rply[{ii}].data  = EXT_MEM_DATA_W_MAX'({mv.name}_rply_i.data);
+                f.w(f'''  assign {mv.name}_rqst_o.vld  = vec_ramface_external_mem_rqst[{ii}].vld;
+  assign {mv.name}_rqst_o.wren = ({mv.width_sv}/8)'(vec_ramface_external_mem_rqst[{ii}].wren);
+  assign {mv.name}_rqst_o.data = {mv.width_sv}'(vec_ramface_external_mem_rqst[{ii}].data);''')
+            f.w(f'''  assign {mv.name}_rqst_o.addr = {mv.addr_w_sv}'(vec_ramface_external_mem_rqst[{ii}].addr);
+  assign vec_ramface_external_mem_rply[{ii}].vld   = {mv.name}_rply_i.vld;
+  assign vec_ramface_external_mem_rply[{ii}].error = {mv.name}_rply_i.error;
+  assign vec_ramface_external_mem_rply[{ii}].data  = EXT_MEM_DATA_W_MAX'({mv.name}_rply_i.data);
 ''')
 
         # ------------------------------------------------------------------

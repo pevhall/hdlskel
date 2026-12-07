@@ -8,7 +8,7 @@ undone here:
   * record ports: the vhdl dut has record ports (ramface_rqst_i and friends) and
     cocotb walks into them (dut.ramface_rqst_i.addr). A verilated packed struct
     has no children, so the system verilog tops of the repository expose the bus
-    as plain signals (raminf_rqst_addr_i and friends), and a test bench registers
+    as plain signals (ramface_rqst_addr_i and friends), and a test bench registers
     the record like views of its top with `vhdl_like_dut` below: every field of a
     record maps to one of those plain signals
   * parameters: the test and tbskel use the parameters of the dut as integers

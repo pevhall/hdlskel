@@ -27,3 +27,6 @@ results.xml
 # regio cache images written by the test benches (the captured
 # test/data/*.skmap images are tracked, these are run scratch)
 *.skelregio
+# nvc work library created by the VHDL test bench runs
+# (nvc --work=hdlskel stores the analyzed units in ./hdlskel/)
+/hdlskel/

@@ -5,7 +5,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.basic_pkg.all;
+use work.skhd_basic_pkg.all;
 
 package tb_axi4_ramface_ctrler_ipkg is
 
@@ -25,7 +25,7 @@ package body tb_axi4_ramface_ctrler_ipkg is
 end package body;
 
 --------------------------------------------------------------------------------
--- ramface slave model used as the memory behind axi4_ramface_ctrler
+-- ramface slave model used as the memory behind skhd_axi4_ramface_ctrler
 --
 -- A read reply is presented exactly LATENCY enabled clock cycles after the
 -- cycle in which the request was presented.
@@ -34,9 +34,9 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.basic_pkg.all;
-use work.vec_pkg.all;
-use work.ramface_pkg.all;
+use work.skhd_basic_pkg.all;
+use work.skhd_vec_pkg.all;
+use work.skhd_ramface_pkg.all;
 
 use work.tb_axi4_ramface_ctrler_ipkg.all;
 

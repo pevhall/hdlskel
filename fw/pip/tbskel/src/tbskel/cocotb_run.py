@@ -178,7 +178,7 @@ def run_cocotb(
     verilator_trace_depth is the --trace-depth verilator gets with -g, a
     workaround for a verilator that corrupts its own memory while it writes the
     trace model of a design: the trace init of verilator 5.020 declares the
-    parameters of every *class* scope of the design (the raminf_pkg::Raminf class
+    parameters of every *class* scope of the design (the sksv_ramface_pkg::Ramface class
     of this repository, one scope per parameterisation) with codes beyond the table
     it allocated for them, and the simulation dies of the corruption (free():
     invalid next size, or a segfault in a callback of cocotb, with a wave that
@@ -220,7 +220,7 @@ def run_cocotb(
 
     # cocotb analyses with nvc --preserve-case (nvc > 1.16), which makes the vhdl
     # identifiers case sensitive. The design is written the normal vhdl way, with
-    # the names case insensitive (skmap_pkg declares
+    # the names case insensitive (sksv_skmap_pkg declares
     # make_vec_skmap_sub_external_mem with vec_base_addr, the generated modules
     # name the association VEC_BASE_ADDR), so the option is dropped again
     if hasattr(runner, '_preserve_case'):

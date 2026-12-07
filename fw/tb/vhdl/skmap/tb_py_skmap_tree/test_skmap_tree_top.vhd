@@ -1,13 +1,13 @@
 library hdlskel;
-use hdlskel.ramface_regs_rw_ipkg;
-use hdlskel.ramface_rply_combine_ipkg;
-use hdlskel.skmap_module_ipkg;
+use hdlskel.skhd_ramface_regs_rw_ipkg;
+use hdlskel.skhd_ramface_rply_combine_ipkg;
+use hdlskel.skhd_skmap_module_ipkg;
 
 package test_skmap_tree_top_ipkg is
   -- constant TOTAL_MODULES : natural := 4;
   -- constant RAMFACE_LATENCY_DEFAULT : natural :=
-    -- skmap_module_ipkg.RAMFACE_LATENCY +
-    -- ramface_rply_combine_ipkg.get_latency(WRKER_LEN=>TOTAL_MODULES);
+    -- skhd_skmap_module_ipkg.RAMFACE_LATENCY +
+    -- skhd_ramface_rply_combine_ipkg.get_latency(WRKER_LEN=>TOTAL_MODULES);
 
   function get_ramface_latency(
     TOTAL_MODULES : natural
@@ -21,7 +21,7 @@ package body test_skmap_tree_top_ipkg is
     TOTAL_MODULES : natural
   ) return natural is
   begin
-    return ramface_rply_combine_ipkg.get_latency(WRKR_LEN=>TOTAL_MODULES) + skmap_module_ipkg.get_RAMFACE_LATENCY;
+    return skhd_ramface_rply_combine_ipkg.get_latency(WRKR_LEN=>TOTAL_MODULES) + skhd_skmap_module_ipkg.get_RAMFACE_LATENCY;
   end function;
 
 end package body;
@@ -33,13 +33,13 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 library hdlskel;
-use hdlskel.basic_pkg.all;
-use hdlskel.vec_pkg.all;
+use hdlskel.skhd_basic_pkg.all;
+use hdlskel.skhd_vec_pkg.all;
 
-use hdlskel.ramface_pkg.all;
-use hdlskel.skmap_pkg.all;
-use hdlskel.skmap_map_acc_pkg.all;
-use hdlskel.skmap_module_ipkg;
+use hdlskel.skhd_ramface_pkg.all;
+use hdlskel.skhd_skmap_pkg.all;
+use hdlskel.skhd_skmap_map_acc_pkg.all;
+use hdlskel.skhd_skmap_module_ipkg;
 
 use work.test_skmap_tree_top_ipkg;
 
@@ -69,13 +69,13 @@ entity test_skmap_tree_top is
   );
 end entity;
 
--- use hdlskel.ramface_rply_combine_ipkg;
+-- use hdlskel.skhd_ramface_rply_combine_ipkg;
 library hdlskel;
-use hdlskel.skmap_module_ipkg;
+use hdlskel.skhd_skmap_module_ipkg;
 
 architecture rtl of test_skmap_tree_top is
 
-  constant RAMFACE_LATENCY_MODULE  : natural := skmap_module_ipkg.get_RAMFACE_LATENCY;
+  constant RAMFACE_LATENCY_MODULE  : natural := skhd_skmap_module_ipkg.get_RAMFACE_LATENCY;
   constant RAMFACE_LATENCY_COMBINE : natural := RAMFACE_LATENCY - RAMFACE_LATENCY_MODULE;
   constant SKMAP_ADDR_DEPTH_SEP : natural := 16#1000#;
   constant SKMAP_ADDR_WIDTH_SEP : natural := 16#100#;
@@ -194,7 +194,7 @@ begin
     );
   end generate;
 
-  i_ramface_rply_combine : entity hdlskel.ramface_rply_combine
+  i_ramface_rply_combine : entity hdlskel.skhd_ramface_rply_combine
   generic map (
     RAMFACE_DATA_W  => RAMFACE_DATA_W,
     WRKR_LEN    => TOTAL_MODULES,

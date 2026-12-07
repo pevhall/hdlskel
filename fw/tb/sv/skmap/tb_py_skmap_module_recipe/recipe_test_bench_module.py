@@ -24,17 +24,17 @@ from tbskel.sv_dut import vhdl_like_dut
 
 vhdl_like_dut(
     views = {
-        "ramface_ce_i"   : "raminf_ce_i",
+        "ramface_ce_i"   : "ramface_ce_i",
         "ramface_rqst_i" : {
-            "en"   : "raminf_rqst_vld_i",
-            "addr" : "raminf_rqst_addr_i",
-            "wren" : "raminf_rqst_wren_i",
-            "data" : "raminf_rqst_data_i",
+            "en"   : "ramface_rqst_vld_i",
+            "addr" : "ramface_rqst_addr_i",
+            "wren" : "ramface_rqst_wren_i",
+            "data" : "ramface_rqst_data_i",
         },
         "ramface_rply_o" : {
-            "en"   : "raminf_rply_vld_o",
-            "fail" : "raminf_rply_error_o",
-            "data" : "raminf_rply_data_o",
+            "en"   : "ramface_rply_vld_o",
+            "fail" : "ramface_rply_error_o",
+            "data" : "ramface_rply_data_o",
         },
         "mem_rw_rqst_o" : {
             "en"   : "mem_rw_rqst_vld_o",

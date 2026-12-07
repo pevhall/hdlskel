@@ -2,7 +2,7 @@ from pathlib import Path
 
 from tbskel.cocotb_run import parse_run_args, run_cocotb
 
-# the plain skmap_module entity of the library, simulated on its own without a
+# the plain skhd_skmap_module entity of the library, simulated on its own without a
 # recipe behind it: the generics are the ones below and the cocotb test knows no
 # register of the design, it only checks the head (test_skmap_module.py)
 description = \
@@ -36,6 +36,6 @@ run_cocotb(
     test_module   = 'test_skmap_module',
     args          = args,
     lookup_config = root_dir/'hdldepends.toml',
-    top_entity    = 'skmap_module',
+    top_entity    = 'skhd_skmap_module',
     generics      = generics,
 )

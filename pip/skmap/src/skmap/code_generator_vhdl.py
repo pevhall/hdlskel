@@ -615,8 +615,8 @@ library {hdlskel_lib};""")
 
         vhdl_f.write(f"""
 
-use {hdlskel_lib}.skmap_module_ipkg.SKMAP_SIZE_RESERVED_DEFAULT;
-use {hdlskel_lib}.skmap_recipe_functions_pkg.all;
+use {hdlskel_lib}.skhd_skmap_module_ipkg.SKMAP_SIZE_RESERVED_DEFAULT;
+use {hdlskel_lib}.skhd_skmap_recipe_functions_pkg.all;
 
 package {recipe.fw_module}_ipkg is\n\n""")
         if len(recipe.ipkg) > 1:
@@ -653,15 +653,15 @@ use ieee.numeric_std.all;\n""")
 library {hdlskel_lib};""")
 
         vhdl_f.write(f"""
-use {hdlskel_lib}.basic_pkg.all;
-use {hdlskel_lib}.vec_pkg.all;
+use {hdlskel_lib}.skhd_basic_pkg.all;
+use {hdlskel_lib}.skhd_vec_pkg.all;
 
-use {hdlskel_lib}.ramface_pkg.all;
-use {hdlskel_lib}.skmap_pkg.all;
-use {hdlskel_lib}.skmap_map_acc_pkg.all;
-use {hdlskel_lib}.skmap_recipe_functions_pkg.all;
+use {hdlskel_lib}.skhd_ramface_pkg.all;
+use {hdlskel_lib}.skhd_skmap_pkg.all;
+use {hdlskel_lib}.skhd_skmap_map_acc_pkg.all;
+use {hdlskel_lib}.skhd_skmap_recipe_functions_pkg.all;
 
-use {hdlskel_lib}.skmap_module_ipkg;
+use {hdlskel_lib}.skhd_skmap_module_ipkg;
 
 use work.{recipe.fw_module}_ipkg;\n""")
         if len(recipe.ipkg) > 0:
@@ -690,7 +690,7 @@ entity {recipe.fw_module} is
     RAMFACE_ADDR_W  : natural;
     RAMFACE_DATA_W  : natural;
     RAMFACE_WREN_W  : natural := RAMFACE_DATA_W/8;
-    RAMFACE_LATENCY : natural := skmap_module_ipkg.get_RAMFACE_LATENCY""")
+    RAMFACE_LATENCY : natural := skhd_skmap_module_ipkg.get_RAMFACE_LATENCY""")
         # if recipe.with_vec_external_mem or recipe.with_external_mem:
         #     vhdl_f.write("(SKMAP_VEC_EXTERNAL_MEM=>SKMAP_VEC_EXTERNAL_MEM)");
 
@@ -969,7 +969,7 @@ architecture rtl of {recipe.fw_module} is
   end function;
   constant REGS_K_INT : integer_vector := get_REGS_K_INT;
 
-  constant HEAD_AND_K_LEN : natural := skmap_module_ipkg.head_and_k_len(
+  constant HEAD_AND_K_LEN : natural := skhd_skmap_module_ipkg.head_and_k_len(
     SKMAP_BYTE_ALIGN => SKMAP_BYTE_ALIGN,
     RAMFACE_DATA_W => RAMFACE_DATA_W,
     SKMAP_KIDS => SKMAP_KIDS,
@@ -1065,7 +1065,7 @@ begin
 
         vhdl_f.write(f"""
 
-  i_skmap_module : entity {hdlskel_lib}.skmap_module
+  i_skmap_module : entity {hdlskel_lib}.skhd_skmap_module
   generic map (
     SKMAP_ID           => "{recipe.id}",
     SKMAP_VERSION      => {recipe.version},

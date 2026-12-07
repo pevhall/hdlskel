@@ -110,7 +110,18 @@ and without moving the selected (highlighted) table row.  The ``r``
 the register map focused it reads the asset under the table cursor,
 and with the tree focused it calls ``Module.read_all()`` on the module
 under the tree cursor (the read refreshes the skmap cache, and the
-shown value is refreshed from it).  The ``+`` / ``-`` keys add /
+shown value is refreshed from it).  Every write of a table row
+(``enter``, including the ``rc`` clears) and every individual read
+(``r`` on a table row) pushes the **address** of the touched asset
+onto a **previous-position stack** (up to 128 addresses, the oldest is
+dropped when it would grow past that); the ``[`` key walks the stack
+back and the ``]`` key forward, showing the register map at that
+address — the address is resolved over the whole module tree (the same
+walk as the regio tab's ``m`` key), so a jump switches the shown
+module / external mem as needed and the table cursor lands on the
+row.  Like a browser history the stack does not branch: going back
+with ``[`` and then writing / reading again drops the forward entries
+and ends at the new one.  The ``+`` / ``-`` keys add /
 subtract the *step increment* (1 by default, set with the ``s`` key)
 to / from the value under the table cursor and write the result.
 (Their increment is the ``s`` key's value, which the ``/`` palette
@@ -916,6 +927,11 @@ class SkmapUiApp(App):
         ("l", "log_cursor", "Log cursor"),
         ("R", "read_all_modules", "Read all"),
         ("r", "read_selected", "Read"),
+        # the previous-position stack: '[' steps back through the rows
+        # written (enter) or read individually (r), ']' steps forward
+        # again (see _hist_push_asset / action_hist_back / action_hist_fwd)
+        ("left_square_bracket", "hist_back", "Back"),
+        ("right_square_bracket", "hist_fwd", "Fwd"),
         ("+", "value_step_up", "v++"),
         ("-", "value_step_down", "v--"),
         ("s", "set_step_value", "Step"),
@@ -1094,6 +1110,17 @@ class SkmapUiApp(App):
         # register map: expand vector registers into one row per vector
         # index (like the ExternalMemVec view) — the 'e' key
         self._expand_vec = False
+        # the previous-position stack (the '[' / ']' keys): every write
+        # of a table row (enter) and every individual read (r) pushes the
+        # address of the touched asset, '[' walks back through those
+        # addresses, ']' forward again — the addresses are resolved over
+        # the module tree with _asset_at, so a history jump also switches
+        # the shown module / external mem (like the regio tab's 'm' key)
+        self._hist_addr: list[int] = []
+        # index of the position the user is currently viewing, len(hist)
+        # - 1 right after a push, an earlier entry after a '['; -1 only
+        # while the stack is empty
+        self._hist_pos = -1
 
     # ------------------------------------------------------------------
     # layout
@@ -2168,6 +2195,10 @@ class SkmapUiApp(App):
             if isinstance(obj, RFlag)
             else getattr(obj, "name", "?")
         )
+        # the 'r' read of a row is one of the two actions the previous
+        # position stack remembers (the other is the enter write), see
+        # _hist_push_asset
+        self._hist_push_asset(obj)
         self._run_regio(
             self._read_row_async(key, obj, log_asserts=True),
             name=f"read {name}",
@@ -2338,6 +2369,10 @@ class SkmapUiApp(App):
             "log_cursor",
             "read_all_modules",
             "read_selected",
+            # the previous-position stack walks the writes / reads of the
+            # register map, so it is the skmap tab's key too
+            "hist_back",
+            "hist_fwd",
             "value_step_up",
             "value_step_down",
             "set_step_value",
@@ -3398,6 +3433,91 @@ class SkmapUiApp(App):
         self._show_asset(obj)
         self.notify(f"{hex(addr)} -> {obj.name}")
 
+    # ------------------------------------------------------------------
+    # the previous-position stack ('[' back / ']' forward)
+    # ------------------------------------------------------------------
+
+    #: maximum number of remembered positions; a push beyond it drops the
+    #: oldest entry instead of growing the stack further
+    _HIST_MAX = 128
+
+    def _hist_asset_addr(self, obj: RowObj) -> Optional[int]:
+        """The address a history entry is kept for a written / read asset:
+        the register's start address (a flag row pushes the address of the
+        ``RegFlags`` register it is a bit of), an external mem its base
+        address.  None for an asset without an address (a ``na`` register)."""
+        if isinstance(obj, RFlag):
+            return obj.reg_flags.addr
+        if isinstance(obj, Reg):
+            return obj.addr
+        if isinstance(obj, ExternalMem):
+            return obj.base_addr
+        return None
+
+    def _hist_push_asset(self, obj: RowObj) -> None:
+        """Push the position of a written / individually read asset onto
+        the previous-position stack (the '[' / ']' keys).
+
+        Browser-history semantics: the push always happens *at the end*
+        of where the user currently stands in the stack — going back with
+        '[' and then writing / reading something drops the forward tail
+        and appends the new address (the stack can not branch).  Only the
+        address is stored, so a stack whose entries all point into
+        designs that were re-enumerated still navigates (the address is
+        resolved again by `_asset_at` when it is shown).  A stack over
+        ``_HIST_MAX`` entries loses its oldest address.
+        """
+        addr = self._hist_asset_addr(obj)
+        if addr is None:
+            return  # the asset has no address to return to
+        # a new entry after going back discards the forward entries
+        del self._hist_addr[self._hist_pos + 1 :]
+        self._hist_addr.append(int(addr))
+        if len(self._hist_addr) > self._HIST_MAX:
+            del self._hist_addr[0]
+        self._hist_pos = len(self._hist_addr) - 1
+
+    def action_hist_back(self) -> None:
+        """'[' key: show the previous position of the stack."""
+        if self._hist_pos <= 0:
+            return  # nothing behind the current position
+        self._hist_pos -= 1
+        self._hist_show_current()
+
+    def action_hist_fwd(self) -> None:
+        """']' key: show the next position of the stack (a step in the
+        direction the user came from with '[')."""
+        if self._hist_pos < 0 or self._hist_pos >= len(self._hist_addr) - 1:
+            return  # nothing in front of the current position
+        self._hist_pos += 1
+        self._hist_show_current()
+
+    def _hist_show_current(self) -> None:
+        """Show the register map at the stack position the user walked to
+        with '[' / ']'.
+
+        Only the address was stored, so the asset is looked up over the
+        whole module tree (``_asset_at``, the same walk the regio tab's
+        'm' key uses) and shown with ``_show_asset``, which switches the
+        shown module / external mem and puts the table cursor on the row.
+        The entry is *not* pushed again — navigating the stack must not
+        change it.
+        """
+        addr = self._hist_addr[self._hist_pos]
+        obj = self._asset_at(addr)
+        if obj is None:
+            self.notify(
+                f"history {self._hist_pos + 1}/{len(self._hist_addr)}: "
+                f"no register at {hex(addr)}",
+                severity="warning",
+            )
+            return
+        # like the regio tab's 'm' key: move the focus into the skmap tab
+        # first (TabbedContent follows the focus), then show the row
+        self._activate_tab("tab-registers")
+        self._show_asset(obj)
+        self.notify(f"{hex(addr)} -> {obj.name}")
+
     def action_clear_log(self) -> None:
         # 'c' clears the log of the *shown* tab: on the regio tab that
         # is the regio operations log (the focused regio view normally
@@ -3470,12 +3590,14 @@ class SkmapUiApp(App):
                 self.value_input.value = self._value_str(obj, lane_idx)
                 self.value_input.focus()
             elif obj.acc == Acc.rc:
+                self._hist_push_asset(obj)
                 self._write_vec_row(key, obj, [(lane_idx, 0)], "CLEAR")
             # k (hardwired), na (no access), ro: nothing to edit
             return
         if obj.acc in (Acc.rw, Acc.wt):
             await self._open_value_input(row, obj)
         elif obj.acc == Acc.rc:
+            self._hist_push_asset(obj)
             self._clear_row(row, obj)
         # k (hardwired), na (no access), ro: nothing to edit
 
@@ -3504,6 +3626,7 @@ class SkmapUiApp(App):
                 f"(every flag of it)",
                 timeout=4,
             )
+            self._hist_push_asset(reg)
             self._clear_row(self._row_keys.index(key), reg)
             return
         if not self._check_writable(f"{reg.name}.{flag.name}", reg.addr, reg.acc):
@@ -3532,6 +3655,7 @@ class SkmapUiApp(App):
             return  # the focus and the input stay, the value can be fixed
         self.table.focus()
         inp.value = ""
+        self._hist_push_asset(flag)
         self._run_regio(
             self._flag_write_async(key, flag, value),
             name=f"write {flag.name}",
@@ -3559,6 +3683,7 @@ class SkmapUiApp(App):
                 self.value_input.value = self._value_str(mem, idx)
                 self.value_input.focus()
         elif mem.acc == Acc.rc:
+            self._hist_push_asset(mem)
             self._clear_mem_lanes(key, mem, idx)
         # k (hardwired) / na (no access) / ro: nothing to edit
 
@@ -3768,6 +3893,7 @@ class SkmapUiApp(App):
                 pairs = [
                     (self._mem_lane_key(i), i, v) for i, v in enumerate(values)
                 ]
+                self._hist_push_asset(obj)
                 self._run_regio(
                     self._write_mem_lanes_async(obj, pairs),
                     name=f"write {obj.name}",
@@ -3781,11 +3907,13 @@ class SkmapUiApp(App):
                 self.table.focus()
                 event.input.value = ""
                 if isinstance(obj, ExternalMemVec):
+                    self._hist_push_asset(obj)
                     self._run_regio(
                         self._write_mem_lanes_async(obj, [(key, idx, value)]),
                         name=f"write {obj.name}[{idx}]",
                     )
                 else:
+                    self._hist_push_asset(obj)
                     self._write_vec_row(
                         key, obj, [(idx, value)], "WRITE",
                         raws=[_is_raw_write(obj, event.input.value)],
@@ -3811,6 +3939,7 @@ class SkmapUiApp(App):
         raw = _is_raw_write(reg, inp.value)
         self.table.focus()
         inp.value = ""
+        self._hist_push_asset(reg)
         self._write_row(row, reg, value, "WRITE", raw)
 
     async def _submit_vector_edit(self, reg: Reg, lanes) -> None:
@@ -3823,6 +3952,7 @@ class SkmapUiApp(App):
         row = self.table.cursor_row
         await self._close_vector_inputs()
         self.table.focus()
+        self._hist_push_asset(reg)
         self._write_vec_row(
             self._row_keys[row], reg, list(enumerate(values)), "WRITE", raws
         )

@@ -8,48 +8,48 @@
 //
 // System verilog skmap module (the twin of the vhdl module the skmap vhdl
 // generator emits): the read only map image (head ++ kids ++ sub ++ k) lives
-// in the k bank of the skmap_unit instance, the variable registers are
-// answered by this module through the regs_var_* ports of the skmap_unit with
+// in the k bank of the sksv_skmap_module instance, the variable registers are
+// answered by this module through the regs_var_* ports of the sksv_skmap_module with
 // the access behaviour of the recipe (ro / rw / wt / rc, flag groups).
 //
 // The start address of every register is a localparam (ADDR_BYTES_*),
 // computed by the geometry functions below: a replica of the vhdl
-// skmap_map_acc_pkg byte placement and of the layout rules the python / c++
+// skhd_skmap_map_acc_pkg byte placement and of the layout rules the python / c++
 // drivers apply, so the addresses of the generated drivers are exactly these.
 //
 // Like the packages of the library, this module keeps its imports at module
 // scope (IEEE 1800-2017 §26.3, the header list before the #): they reach the
 // ports and parameters above and do not leak into the compilation unit.
 // hdldepends orders the files of a project over these imports, so a file which
-// uses the symbols of basic_pkg / raminf_pkg / skmap_pkg names them here.
+// uses the symbols of sksv_basic_pkg / sksv_ramface_pkg / sksv_skmap_pkg names them here.
 
 `default_nettype none
 
 module recipe_test_bench_module
-  import basic_pkg::*;
-  import raminf_pkg::*;
-  import skmap_pkg::*; #(
-  // skmap geometry and raminf bus (the vhdl generics of the generated module)
+  import sksv_basic_pkg::*;
+  import sksv_ramface_pkg::*;
+  import sksv_skmap_pkg::*; #(
+  // skmap geometry and ramface bus (the vhdl generics of the generated module)
   parameter int unsigned BASE_ADDR              = 0,
   parameter int unsigned SKMAP_KIDS_LEN         = 0,
   parameter logic [SKMAP_KIDS_LEN*32==0 ? 31 : SKMAP_KIDS_LEN*32-1:0] SKMAP_KIDS_FLAT = '0,
   parameter int unsigned SKMAP_BYTE_ALIGN       = 1,
-  parameter int unsigned RAMINF_ADDR_W          = 16,
+  parameter int unsigned RAMFACE_ADDR_W          = 16,
   // no default for the data width, the user of the module gives the width of
-  // the raminf this module hangs on (Raminf::DATA_W has no default either)
-  parameter int unsigned RAMINF_DATA_W,
-  parameter int unsigned RAMINF_WREN_W          = RAMINF_DATA_W/8,
-  // replica of skmap_module_ipkg.get_RAMFACE_LATENCY: the regs latency and the
+  // the ramface this module hangs on (Ramface::DATA_W has no default either)
+  parameter int unsigned RAMFACE_DATA_W,
+  parameter int unsigned RAMFACE_WREN_W          = RAMFACE_DATA_W/8,
+  // replica of skhd_skmap_module_ipkg.get_RAMFACE_LATENCY: the regs latency and the
   // external memory latencies, plus the reply combine latency
-  parameter int unsigned RAMINF_LATENCY         =
-      (((raminf_pkg::RAMINF_REGS_LATENCY) > ((MEM_RW_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)) ? (raminf_pkg::RAMINF_REGS_LATENCY) : ((MEM_RW_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY))) > ((MEM_RO_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)) ? ((raminf_pkg::RAMINF_REGS_LATENCY) > ((MEM_RW_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)) ? (raminf_pkg::RAMINF_REGS_LATENCY) : ((MEM_RW_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY))) : ((MEM_RO_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)))
-      + raminf_pkg::raminf_rply_combine_get_latency(4),
+  parameter int unsigned RAMFACE_LATENCY         =
+      (((sksv_ramface_pkg::RAMFACE_REGS_LATENCY) > ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? (sksv_ramface_pkg::RAMFACE_REGS_LATENCY) : ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY))) > ((MEM_RO_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? ((sksv_ramface_pkg::RAMFACE_REGS_LATENCY) > ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? (sksv_ramface_pkg::RAMFACE_REGS_LATENCY) : ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY))) : ((MEM_RO_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)))
+      + sksv_ramface_pkg::ramface_rply_combine_get_latency(4),
   parameter int INT_1 = 1,
   parameter int INT_2 = 2,
   parameter int INT_16 = (INT_2 * 8),
   parameter int INT_11 = 11,
   parameter int INT_33 = (INT_11 * 3),
-  parameter int INT_TEST = basic_pkg::ceil_log2((INT_11 + basic_pkg::ceil_div(((1 + (INT_11 * 3)) - 2), INT_2))),
+  parameter int INT_TEST = $clog2((INT_11 + sksv_basic_pkg::ceil_div(((1 + (INT_11 * 3)) - 2), INT_2))),
   // RW mutliple
   parameter int RW_MULT = 2,
   //! RO length
@@ -83,9 +83,9 @@ module recipe_test_bench_module
 ) (
   input  wire logic clk_i,
 
-  input  wire logic raminf_ce_i,
-  input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_i,
-  output Raminf #(RAMINF_DATA_W)::rply_t raminf_rply_o,
+  input  wire logic ramface_ce_i,
+  input  wire Ramface #(RAMFACE_DATA_W, RAMFACE_ADDR_W, RAMFACE_WREN_W)::rqst_t ramface_rqst_i,
+  output Ramface #(RAMFACE_DATA_W)::rply_t ramface_rply_o,
   output logic bit_bool_rc_clear_o, //! read strobe (clears bit_bool_rc)
   input  wire logic bit_bool_rc_i, //! Flag single
   output logic bit_bool_rw_o, //! Flag single
@@ -107,29 +107,29 @@ module recipe_test_bench_module
   output logic [RW_LEN-1:0] regs_rc_clear_o, //! read strobe (clears regs_rc)
   input  wire logic [RW_LEN-1:0][RW_VAL_W-1:0] regs_rc_i, //! RC registers
   output logic reg_s_rc_clear_o, //! read strobe (clears reg_s_rc)
-  input  wire logic [basic_pkg::ceil_div(INT_33, 5)-1:0] reg_s_rc_i, //! RC registers
+  input  wire logic [sksv_basic_pkg::ceil_div(INT_33, 5)-1:0] reg_s_rc_i, //! RC registers
   input  wire logic debug_flag0_i, //! Flag 0
   input  wire logic info_flag1_i, //! Flag 1
   input  wire logic warn_flag2_i, //! Flag 2
   input  wire logic error_flag3_i, //! Flag 3
   input  wire logic fatal_flag4_i, //! Flag 4
   input  wire logic [3-1:0] debug_flag_vec_i, //! Flag vec
-  input  wire logic [basic_pkg::ceil_log2(MEM_RW_LEN)-1:0] mem_rw_ptr_i, //! RO Memory pointer
-  output Raminf #(MEM_RW_VAL_W, ((MEM_RW_LEN) <= 1 ? 1 : basic_pkg::ceil_log2(MEM_RW_LEN)), MEM_RW_VAL_W/8)::rqst_t mem_rw_rqst_o, //! mem_rw request (RW Memory)
-  input  wire Raminf #(MEM_RW_VAL_W)::rply_t mem_rw_rply_i, //! mem_rw reply
-  output Raminf #(MEM_RO_WIDTH, (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : basic_pkg::ceil_log2((2 ** MEM_RO_ADDR_W))), MEM_RO_WIDTH/8)::rqst_ro_t mem_ro_rqst_o, //! mem_ro request (RO Memory)
-  input  wire Raminf #(MEM_RO_WIDTH)::rply_t mem_ro_rply_i //! mem_ro reply
+  input  wire logic [$clog2(MEM_RW_LEN)-1:0] mem_rw_ptr_i, //! RO Memory pointer
+  output Ramface #(MEM_RW_VAL_W, ((MEM_RW_LEN) <= 1 ? 1 : $clog2(MEM_RW_LEN)), MEM_RW_VAL_W/8)::rqst_t mem_rw_rqst_o, //! mem_rw request (RW Memory)
+  input  wire Ramface #(MEM_RW_VAL_W)::rply_t mem_rw_rply_i, //! mem_rw reply
+  output Ramface #(MEM_RO_WIDTH, (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : $clog2((2 ** MEM_RO_ADDR_W))), MEM_RO_WIDTH/8)::rqst_ro_t mem_ro_rqst_o, //! mem_ro request (RO Memory)
+  input  wire Ramface #(MEM_RO_WIDTH)::rply_t mem_ro_rply_i //! mem_ro reply
 );
 
   // -------------------------------------------------------------------------
   // skmap head (fixed by the recipe)
   // -------------------------------------------------------------------------
-  localparam logic [skmap_pkg::SKMAP_ID_W-1:0] SKMAP_ID       = 64'h0070696365524254;
+  localparam logic [sksv_skmap_pkg::SKMAP_ID_W-1:0] SKMAP_ID       = 64'h0070696365524254;
   localparam int unsigned                      SKMAP_VERSION  = 1;
   localparam int unsigned                      SKMAP_CHECKSUM = 32'h00006821;
 
   // -------------------------------------------------------------------------
-  // map geometry functions (replica of the vhdl skmap_map_acc_pkg byte
+  // map geometry functions (replica of the vhdl skhd_skmap_map_acc_pkg byte
   // placement: every element starts at a byte aligned to
   // maximum(promote_to_sw_w(width)/8, BYTE_ALIGN), occupies ceil(width/8)
   // bytes and is followed by its alignment: the rules the python / c++
@@ -202,7 +202,7 @@ module recipe_test_bench_module
 
   // size reservations (recipe fw_opts, replica of the vhdl ipkg constants)
   localparam int unsigned SKMAP_SIZE_RESERVED           = 4096;
-  localparam int unsigned SKMAP_SIZE_RESERVED_BASE_REGS = skmap_pkg::SKMAP_SIZE_RESERVED_DEFAULT;
+  localparam int unsigned SKMAP_SIZE_RESERVED_BASE_REGS = sksv_skmap_pkg::SKMAP_SIZE_RESERVED_DEFAULT;
   // -------------------------------------------------------------------------
   // byte chain of the constant registers (relative to the start of the k
   // image, which is placed after head ++ kids ++ sub)
@@ -240,7 +240,7 @@ module recipe_test_bench_module
     return r;
   endfunction
 
-  // the k image the skmap_unit reports after head ++ kids ++ sub (replica of
+  // the k image the sksv_skmap_module reports after head ++ kids ++ sub (replica of
   // get_REGS_K_INT: every value placed at its chain position)
   localparam int unsigned K_IMG_W = (REGS_K_LEN == 0) ? 32 : REGS_K_LEN*REGS_DATA_W;
 
@@ -264,19 +264,19 @@ module recipe_test_bench_module
   localparam logic [K_IMG_W-1:0] REGS_K_FLAT = priv_build_regs_k_flat();
 
   // -------------------------------------------------------------------------
-  // skmap sub and region geometry (replica of the skmap_unit.sv localparams,
-  // which is the replica of skmap_module_ipkg.head_and_k_len)
+  // skmap sub and region geometry (replica of the sksv_skmap_module.sv localparams,
+  // which is the replica of skhd_skmap_module_ipkg.head_and_k_len)
   // -------------------------------------------------------------------------
-  localparam int unsigned SKMAP_SUB_NO_PAD_LEN  = skmap_pkg::skmap_sub_byte_align_len(SKMAP_BYTE_ALIGN)
-                                                 + skmap_pkg::SKMAP_SUB_EXTERNAL_MEM_LEN*2;
-  localparam int unsigned SKMAP_SUBHEAD_PAD_LEN = raminf_pkg::raminf_get_ram_pad(
-      skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN + REGS_K_LEN + SKMAP_SUB_NO_PAD_LEN,
-      REGS_DATA_W, RAMINF_DATA_W);
+  localparam int unsigned SKMAP_SUB_NO_PAD_LEN  = sksv_skmap_pkg::skmap_sub_byte_align_len(SKMAP_BYTE_ALIGN)
+                                                 + sksv_skmap_pkg::SKMAP_SUB_EXTERNAL_MEM_LEN*2;
+  localparam int unsigned SKMAP_SUBHEAD_PAD_LEN = sksv_ramface_pkg::ramface_get_ram_pad(
+      sksv_skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN + REGS_K_LEN + SKMAP_SUB_NO_PAD_LEN,
+      REGS_DATA_W, RAMFACE_DATA_W);
   localparam int unsigned SKMAP_SUB_LEN         = SKMAP_SUB_NO_PAD_LEN + SKMAP_SUBHEAD_PAD_LEN;
-  localparam int unsigned RAMFACE_K_SKMAP_LEN   = skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN
+  localparam int unsigned RAMFACE_K_SKMAP_LEN   = sksv_skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN
                                                   + SKMAP_SUB_LEN + REGS_K_LEN;
-  localparam int unsigned HEAD_AND_K_LEN        = raminf_pkg::raminf_get_local_depth(
-      RAMFACE_K_SKMAP_LEN, REGS_DATA_W, RAMINF_DATA_W);
+  localparam int unsigned HEAD_AND_K_LEN        = sksv_ramface_pkg::ramface_get_local_depth(
+      RAMFACE_K_SKMAP_LEN, REGS_DATA_W, RAMFACE_DATA_W);
 
   // -------------------------------------------------------------------------
   // external memories (2 of them, the replica of the vhdl
@@ -285,13 +285,13 @@ module recipe_test_bench_module
   // mem_rw: RW Memory
   localparam int unsigned EXT_MEM0_DEPTH   = MEM_RW_LEN;
   localparam int unsigned EXT_MEM0_DATA_W  = MEM_RW_VAL_W;
-  localparam int unsigned EXT_MEM0_ADDR_W  = ((MEM_RW_LEN) <= 1 ? 1 : basic_pkg::ceil_log2(MEM_RW_LEN));
+  localparam int unsigned EXT_MEM0_ADDR_W  = ((MEM_RW_LEN) <= 1 ? 1 : $clog2(MEM_RW_LEN));
   localparam int unsigned EXT_MEM0_LATENCY = MEM_RW_LATENCY;
   localparam int unsigned EXT_MEM0_SIZE    = EXT_MEM0_DATA_W/8*EXT_MEM0_DEPTH;
   // mem_ro: RO Memory
   localparam int unsigned EXT_MEM1_DEPTH   = (2 ** MEM_RO_ADDR_W);
   localparam int unsigned EXT_MEM1_DATA_W  = MEM_RO_WIDTH;
-  localparam int unsigned EXT_MEM1_ADDR_W  = (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : basic_pkg::ceil_log2((2 ** MEM_RO_ADDR_W)));
+  localparam int unsigned EXT_MEM1_ADDR_W  = (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : $clog2((2 ** MEM_RO_ADDR_W)));
   localparam int unsigned EXT_MEM1_LATENCY = MEM_RO_LATENCY;
   localparam int unsigned EXT_MEM1_SIZE    = EXT_MEM1_DATA_W/8*EXT_MEM1_DEPTH;
   localparam int unsigned EXT_MEM_LEN          = 2;
@@ -299,16 +299,16 @@ module recipe_test_bench_module
   localparam int unsigned EXT_MEM_DATA_W_MAX   = ((EXT_MEM0_DATA_W) > (EXT_MEM1_DATA_W) ? (EXT_MEM0_DATA_W) : (EXT_MEM1_DATA_W));
   localparam int unsigned EXT_MEM_ADDR_W_MAX   = ((EXT_MEM0_ADDR_W) > (EXT_MEM1_ADDR_W) ? (EXT_MEM0_ADDR_W) : (EXT_MEM1_ADDR_W));
   localparam int unsigned EXT_MEM_WREN_W_MAX   = EXT_MEM_DATA_W_MAX/8;
-  // base address offset of the memory regions (skmap_module_ipkg
+  // base address offset of the memory regions (skhd_skmap_module_ipkg
   // priv_EXTERNAL_MEM_BASE_ADDR_OFF), memory ii boots at
   // BASE_ADDR + (ii+1)*EXT_MEM_BASE_ADDR_OFF
-  localparam int unsigned EXT_MEM_BASE_ADDR_OFF = skmap_pkg::skmap_ext_mem_base_addr_off(
+  localparam int unsigned EXT_MEM_BASE_ADDR_OFF = sksv_skmap_pkg::skmap_ext_mem_base_addr_off(
       EXT_MEM_MAX_SIZE, SKMAP_SIZE_RESERVED_BASE_REGS);
   // -------------------------------------------------------------------------
   // byte chain of the variable registers (byte offsets from BASE_ADDR, the
   // chain starts at the end of the read only k bank)
   // -------------------------------------------------------------------------
-  localparam int unsigned PRIV_VAR_BI_0 = HEAD_AND_K_LEN*skmap_pkg::SKMAP_WORD_BYTES;
+  localparam int unsigned PRIV_VAR_BI_0 = HEAD_AND_K_LEN*sksv_skmap_pkg::SKMAP_WORD_BYTES;
   localparam int unsigned PRIV_VAR_START_bit_bool_rc = priv_byte_start(PRIV_VAR_BI_0, priv_align_var(1)); // bit_bool_rc
   localparam int unsigned PRIV_VAR_BI_1 = priv_byte_next(PRIV_VAR_BI_0, 1, 1, priv_align_var(1)); // after bit_bool_rc
   localparam int unsigned PRIV_VAR_START_bit_bool_rw = priv_byte_start(PRIV_VAR_BI_1, priv_align_var(1)); // bit_bool_rw
@@ -335,12 +335,12 @@ module recipe_test_bench_module
   localparam int unsigned PRIV_VAR_BI_12 = priv_byte_next(PRIV_VAR_BI_11, 5, 1, priv_align_var(5)); // after regs_wt
   localparam int unsigned PRIV_VAR_START_regs_rc = priv_byte_start(PRIV_VAR_BI_12, priv_align_var(RW_VAL_W)); // regs_rc
   localparam int unsigned PRIV_VAR_BI_13 = priv_byte_next(PRIV_VAR_BI_12, RW_VAL_W, RW_LEN, priv_align_var(RW_VAL_W)); // after regs_rc
-  localparam int unsigned PRIV_VAR_START_reg_s_rc = priv_byte_start(PRIV_VAR_BI_13, priv_align_var(basic_pkg::ceil_div(INT_33, 5))); // reg_s_rc
-  localparam int unsigned PRIV_VAR_BI_14 = priv_byte_next(PRIV_VAR_BI_13, basic_pkg::ceil_div(INT_33, 5), 1, priv_align_var(basic_pkg::ceil_div(INT_33, 5))); // after reg_s_rc
+  localparam int unsigned PRIV_VAR_START_reg_s_rc = priv_byte_start(PRIV_VAR_BI_13, priv_align_var(sksv_basic_pkg::ceil_div(INT_33, 5))); // reg_s_rc
+  localparam int unsigned PRIV_VAR_BI_14 = priv_byte_next(PRIV_VAR_BI_13, sksv_basic_pkg::ceil_div(INT_33, 5), 1, priv_align_var(sksv_basic_pkg::ceil_div(INT_33, 5))); // after reg_s_rc
   localparam int unsigned PRIV_VAR_START_flags = priv_byte_start(PRIV_VAR_BI_14, priv_align_var(8)); // flags
   localparam int unsigned PRIV_VAR_BI_15 = priv_byte_next(PRIV_VAR_BI_14, 8, 1, priv_align_var(8)); // after flags
-  localparam int unsigned PRIV_VAR_START_mem_rw_ptr = priv_byte_start(PRIV_VAR_BI_15, priv_align_var(basic_pkg::ceil_log2(MEM_RW_LEN))); // mem_rw_ptr
-  localparam int unsigned PRIV_VAR_BI_16 = priv_byte_next(PRIV_VAR_BI_15, basic_pkg::ceil_log2(MEM_RW_LEN), 1, priv_align_var(basic_pkg::ceil_log2(MEM_RW_LEN))); // after mem_rw_ptr
+  localparam int unsigned PRIV_VAR_START_mem_rw_ptr = priv_byte_start(PRIV_VAR_BI_15, priv_align_var($clog2(MEM_RW_LEN))); // mem_rw_ptr
+  localparam int unsigned PRIV_VAR_BI_16 = priv_byte_next(PRIV_VAR_BI_15, $clog2(MEM_RW_LEN), 1, priv_align_var($clog2(MEM_RW_LEN))); // after mem_rw_ptr
   localparam int unsigned PRIV_VAR_BYTES = PRIV_VAR_BI_16 - PRIV_VAR_BI_0;
   localparam int unsigned REGS_VAR_LEN   = priv_ceil_div(PRIV_VAR_BYTES, REGS_DATA_W/8);
 
@@ -351,9 +351,9 @@ module recipe_test_bench_module
   // -------------------------------------------------------------------------
   localparam int unsigned ADDR_BYTES_BASE_REGS_HEAD = BASE_ADDR;
   localparam int unsigned ADDR_BYTES_BASE_REGS_K    = BASE_ADDR
-      + (skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN + SKMAP_SUB_LEN)*skmap_pkg::SKMAP_WORD_BYTES;
+      + (sksv_skmap_pkg::SKMAP_HEAD_LEN + SKMAP_KIDS_LEN + SKMAP_SUB_LEN)*sksv_skmap_pkg::SKMAP_WORD_BYTES;
   localparam int unsigned ADDR_BYTES_BASE_REGS_VAR  = BASE_ADDR
-      + HEAD_AND_K_LEN*skmap_pkg::SKMAP_WORD_BYTES;
+      + HEAD_AND_K_LEN*sksv_skmap_pkg::SKMAP_WORD_BYTES;
   localparam int unsigned ADDR_BYTES_RO_LEN = ADDR_BYTES_BASE_REGS_K + PRIV_K_START_RO_LEN;
   localparam int unsigned ADDR_BYTES_RO_VAL_W = ADDR_BYTES_BASE_REGS_K + PRIV_K_START_RO_VAL_W;
   localparam int unsigned ADDR_BYTES_RW_LEN = ADDR_BYTES_BASE_REGS_K + PRIV_K_START_RW_LEN;
@@ -383,10 +383,10 @@ module recipe_test_bench_module
   localparam int unsigned ADDR_BYTES_mem_rw_ptr = ADDR_BYTES_BASE_REGS_VAR + (PRIV_VAR_START_mem_rw_ptr - PRIV_VAR_BI_0);
   localparam int unsigned ADDR_BYTES_mem_rw = BASE_ADDR + 1*EXT_MEM_BASE_ADDR_OFF;
   localparam int unsigned ADDR_BYTES_mem_ro = BASE_ADDR + 2*EXT_MEM_BASE_ADDR_OFF;
-  localparam int unsigned ADDR_BYTES_END = ADDR_BYTES_BASE_REGS_VAR + REGS_VAR_LEN*skmap_pkg::SKMAP_WORD_BYTES;
+  localparam int unsigned ADDR_BYTES_END = ADDR_BYTES_BASE_REGS_VAR + REGS_VAR_LEN*sksv_skmap_pkg::SKMAP_WORD_BYTES;
 
   // start bit of every variable register inside the 32 bit register image
-  // exchanged with the skmap_unit
+  // exchanged with the sksv_skmap_module
   localparam int unsigned BIT_bit_bool_rc = (PRIV_VAR_START_bit_bool_rc - PRIV_VAR_BI_0)*BYTE_BITS;
   localparam int unsigned BIT_bit_bool_rw = (PRIV_VAR_START_bit_bool_rw - PRIV_VAR_BI_0)*BYTE_BITS;
   localparam int unsigned BIT_bit_bool_wt = (PRIV_VAR_START_bit_bool_wt - PRIV_VAR_BI_0)*BYTE_BITS;
@@ -407,7 +407,7 @@ module recipe_test_bench_module
   // -------------------------------------------------------------------------
   // init values of the variable registers (replica of get_REGS_VAR_WR_INIT of
   // the vhdl generator: the values travel to the regs_rw bank of the
-  // skmap_unit, which re-presents them on regs_var_wr_data)
+  // sksv_skmap_module, which re-presents them on regs_var_wr_data)
   // -------------------------------------------------------------------------
   function automatic logic [REGS_VAR_LEN*REGS_DATA_W-1:0] priv_build_regs_var_init_flat();
     logic [REGS_VAR_LEN*REGS_DATA_W-1:0] r;
@@ -439,7 +439,7 @@ module recipe_test_bench_module
   // the skmap register map: read only bank (head ++ kids ++ sub ++ k) and the
   // read/write bank of the REGS_VAR_LEN variable registers
   // -------------------------------------------------------------------------
-  localparam int unsigned REGS_WREN_W = REGS_DATA_W*RAMINF_WREN_W/RAMINF_DATA_W;
+  localparam int unsigned REGS_WREN_W = REGS_DATA_W*RAMFACE_WREN_W/RAMFACE_DATA_W;
   localparam int unsigned VAR_IMG_W   = REGS_VAR_LEN*REGS_DATA_W;
 
   // the variable register bank as flat packed vectors (the convention of the
@@ -453,20 +453,20 @@ module recipe_test_bench_module
   logic [REGS_VAR_LEN*REGS_WREN_W-1:0] regs_var_wr_wren_flat;
   logic [VAR_IMG_W-1:0] regs_var_rd_data_flat;
 
-  // the external memory face of the skmap_unit (the vhdl
-  // vec_ramface_external_mem signals): an array of raminf structs is the
+  // the external memory face of the sksv_skmap_module (the vhdl
+  // vec_ramface_external_mem signals): an array of ramface structs is the
   // system verilog image of the vhdl vec_ramface_rqst_t / vec_ramface_rply_t,
   // these vectors are mapped in memory components so they keep the unpacked
   // array form (the flat packed convention applies to the signals that are
   // not mapped in a memory)
   localparam int unsigned EXT_MEM_VEC_LEN = (EXT_MEM_LEN > 0 ? EXT_MEM_LEN : 1);
-  Raminf #(EXT_MEM_DATA_W_MAX, EXT_MEM_ADDR_W_MAX, EXT_MEM_WREN_W_MAX)::rqst_t vec_raminf_external_mem_rqst [0:EXT_MEM_VEC_LEN-1];
-  logic [EXT_MEM_VEC_LEN-1:0] vec_raminf_external_mem_rqst_en_rd;
-  logic [EXT_MEM_VEC_LEN-1:0] vec_raminf_external_mem_rqst_en_wr;
-  Raminf #(EXT_MEM_DATA_W_MAX)::rply_t vec_raminf_external_mem_rply [0:EXT_MEM_VEC_LEN-1];
+  Ramface #(EXT_MEM_DATA_W_MAX, EXT_MEM_ADDR_W_MAX, EXT_MEM_WREN_W_MAX)::rqst_t vec_ramface_external_mem_rqst [0:EXT_MEM_VEC_LEN-1];
+  logic [EXT_MEM_VEC_LEN-1:0] vec_ramface_external_mem_rqst_en_rd;
+  logic [EXT_MEM_VEC_LEN-1:0] vec_ramface_external_mem_rqst_en_wr;
+  Ramface #(EXT_MEM_DATA_W_MAX)::rply_t vec_ramface_external_mem_rply [0:EXT_MEM_VEC_LEN-1];
 
 
-  skmap_unit #(
+  sksv_skmap_module #(
     .SKMAP_VERSION         (SKMAP_VERSION),
     .SKMAP_CHECKSUM        (SKMAP_CHECKSUM),
     .SKMAP_ID              (SKMAP_ID),
@@ -486,39 +486,39 @@ module recipe_test_bench_module
     .REGS_VAR_LEN          (REGS_VAR_LEN),
     .REGS_VAR_WR_INIT_FLAT (REGS_VAR_WR_INIT_FLAT),
     .BASE_ADDR             (BASE_ADDR),
-    .RAMINF_ADDR_W         (RAMINF_ADDR_W),
-    .RAMINF_DATA_W         (RAMINF_DATA_W),
-    .RAMINF_WREN_W         (RAMINF_WREN_W),
-    .RAMINF_LATENCY        (RAMINF_LATENCY)
-  ) i_skmap_unit (
+    .RAMFACE_ADDR_W         (RAMFACE_ADDR_W),
+    .RAMFACE_DATA_W         (RAMFACE_DATA_W),
+    .RAMFACE_WREN_W         (RAMFACE_WREN_W),
+    .RAMFACE_LATENCY        (RAMFACE_LATENCY)
+  ) i_sksv_skmap_module (
     .clk_i              (clk_i),
-    .raminf_ce_i        (raminf_ce_i),
-    .raminf_rqst_i      (raminf_rqst_i),
-    .raminf_rply_o      (raminf_rply_o),
-    .vec_raminf_external_mem_rqst_o     (vec_raminf_external_mem_rqst),
-    .vec_raminf_external_mem_rqst_en_rd_o (vec_raminf_external_mem_rqst_en_rd),
-    .vec_raminf_external_mem_rqst_en_wr_o (vec_raminf_external_mem_rqst_en_wr),
-    .vec_raminf_external_mem_rply_i     (vec_raminf_external_mem_rply),
+    .ramface_ce_i        (ramface_ce_i),
+    .ramface_rqst_i      (ramface_rqst_i),
+    .ramface_rply_o      (ramface_rply_o),
+    .vec_ramface_external_mem_rqst_o     (vec_ramface_external_mem_rqst),
+    .vec_ramface_external_mem_rqst_en_rd_o (vec_ramface_external_mem_rqst_en_rd),
+    .vec_ramface_external_mem_rqst_en_wr_o (vec_ramface_external_mem_rqst_en_wr),
+    .vec_ramface_external_mem_rply_i     (vec_ramface_external_mem_rply),
     .regs_var_wr_wren_o (regs_var_wr_wren_flat),
     .regs_var_wr_data_o (regs_var_wr_data_flat),
     .regs_var_rd_data_i (regs_var_rd_data_flat)
   );
 
   // ---- mem_rw ----
-  assign mem_rw_rqst_o.vld  = vec_raminf_external_mem_rqst[0].vld;
-  assign mem_rw_rqst_o.wren = (MEM_RW_VAL_W/8)'(vec_raminf_external_mem_rqst[0].wren);
-  assign mem_rw_rqst_o.data = MEM_RW_VAL_W'(vec_raminf_external_mem_rqst[0].data);
-  assign mem_rw_rqst_o.addr = ((MEM_RW_LEN) <= 1 ? 1 : basic_pkg::ceil_log2(MEM_RW_LEN))'(vec_raminf_external_mem_rqst[0].addr);
-  assign vec_raminf_external_mem_rply[0].vld   = mem_rw_rply_i.vld;
-  assign vec_raminf_external_mem_rply[0].error = mem_rw_rply_i.error;
-  assign vec_raminf_external_mem_rply[0].data  = EXT_MEM_DATA_W_MAX'(mem_rw_rply_i.data);
+  assign mem_rw_rqst_o.vld  = vec_ramface_external_mem_rqst[0].vld;
+  assign mem_rw_rqst_o.wren = (MEM_RW_VAL_W/8)'(vec_ramface_external_mem_rqst[0].wren);
+  assign mem_rw_rqst_o.data = MEM_RW_VAL_W'(vec_ramface_external_mem_rqst[0].data);
+  assign mem_rw_rqst_o.addr = ((MEM_RW_LEN) <= 1 ? 1 : $clog2(MEM_RW_LEN))'(vec_ramface_external_mem_rqst[0].addr);
+  assign vec_ramface_external_mem_rply[0].vld   = mem_rw_rply_i.vld;
+  assign vec_ramface_external_mem_rply[0].error = mem_rw_rply_i.error;
+  assign vec_ramface_external_mem_rply[0].data  = EXT_MEM_DATA_W_MAX'(mem_rw_rply_i.data);
 
   // ---- mem_ro ----
-  assign mem_ro_rqst_o.vld  = vec_raminf_external_mem_rqst_en_rd[1];
-  assign mem_ro_rqst_o.addr = (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : basic_pkg::ceil_log2((2 ** MEM_RO_ADDR_W)))'(vec_raminf_external_mem_rqst[1].addr);
-  assign vec_raminf_external_mem_rply[1].vld   = mem_ro_rply_i.vld;
-  assign vec_raminf_external_mem_rply[1].error = mem_ro_rply_i.error;
-  assign vec_raminf_external_mem_rply[1].data  = EXT_MEM_DATA_W_MAX'(mem_ro_rply_i.data);
+  assign mem_ro_rqst_o.vld  = vec_ramface_external_mem_rqst_en_rd[1];
+  assign mem_ro_rqst_o.addr = (((2 ** MEM_RO_ADDR_W)) <= 1 ? 1 : $clog2((2 ** MEM_RO_ADDR_W)))'(vec_ramface_external_mem_rqst[1].addr);
+  assign vec_ramface_external_mem_rply[1].vld   = mem_ro_rply_i.vld;
+  assign vec_ramface_external_mem_rply[1].error = mem_ro_rply_i.error;
+  assign vec_ramface_external_mem_rply[1].data  = EXT_MEM_DATA_W_MAX'(mem_ro_rply_i.data);
 
   // -------------------------------------------------------------------------
   // bit_bool_rc: rc, b1

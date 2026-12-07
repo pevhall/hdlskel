@@ -7,7 +7,7 @@
 //
 // The c++ api of this simulator does not reach the fields of a struct port, so this top
 // exposes plain signals for everything the c++ testbench drives or samples:
-// the raminf register face, the two external memory faces (the request
+// the ramface register face, the two external memory faces (the request
 // structs are broken out, the reply structs are built from plain inputs) and
 // all the *_i / *_o signals of the module.  The logic of the design is
 // untouched; only the port form differs, exactly like the cocotb twin of this
@@ -22,8 +22,8 @@
 `default_nettype none
 
 module tb_recipe_top
-  import basic_pkg::*;
-  import raminf_pkg::*;
+  import sksv_basic_pkg::*;
+  import sksv_ramface_pkg::*;
   #(
   // ---------------------------------------------------------------------------
   // the geometry parameters, the values of the vhdl run.py generics
@@ -39,8 +39,8 @@ module tb_recipe_top
   parameter int unsigned MEM_RO_ADDR_W   = 3,
   parameter int unsigned MEM_RO_LATENCY  = 1,
   parameter int unsigned SKMAP_BYTE_ALIGN = 4,
-  parameter int unsigned RAMINF_ADDR_W   = 12,  // the vhdl RAMFACE_ADDR_W
-  parameter int unsigned RAMINF_DATA_W   = 32,  // the vhdl RAMFACE_DATA_W (the
+  parameter int unsigned RAMFACE_ADDR_W   = 12,  // the vhdl RAMFACE_ADDR_W
+  parameter int unsigned RAMFACE_DATA_W   = 32,  // the vhdl RAMFACE_DATA_W (the
                                                 // generated module has no default for it)
   parameter int unsigned REGS_WT_INIT    = 15,
   // 1 bit generics: -G would hand 32 bit constants, truncate; set them here
@@ -49,23 +49,23 @@ module tb_recipe_top
   parameter bit FLAGK2 = 1'b1,
   // derived widths (the same expressions the generated module uses for its
   // ports; a local copy for the plain top signals)
-  parameter int unsigned REG_S_RC_W       = basic_pkg::ceil_div(33, 5), // INT_33 = 33
-  parameter int unsigned MEM_RW_ADDR_W    = (MEM_RW_LEN <= 1) ? 1 : basic_pkg::ceil_log2(MEM_RW_LEN),
-  parameter int unsigned MEM_RO_ADDR_W_MAX = (((2 ** MEM_RO_ADDR_W) <= 1) ? 1 : basic_pkg::ceil_log2(2 ** MEM_RO_ADDR_W))
+  parameter int unsigned REG_S_RC_W       = sksv_basic_pkg::ceil_div(33, 5), // INT_33 = 33
+  parameter int unsigned MEM_RW_ADDR_W    = (MEM_RW_LEN <= 1) ? 1 : $clog2(MEM_RW_LEN),
+  parameter int unsigned MEM_RO_ADDR_W_MAX = (((2 ** MEM_RO_ADDR_W) <= 1) ? 1 : $clog2(2 ** MEM_RO_ADDR_W))
 ) (
   input  wire logic clk_i,
 
   // ---------------------------------------------------------------------
-  // the raminf register face (plain view of Raminf::rqst_t / rply_t)
+  // the ramface register face (plain view of Ramface::rqst_t / rply_t)
   // ---------------------------------------------------------------------
-  input  wire logic        raminf_ce_i,
-  input  wire logic        raminf_rqst_vld_i,
-  input  wire logic [RAMINF_ADDR_W-1:0] raminf_rqst_addr_i,
-  input  wire logic [RAMINF_DATA_W/8-1:0] raminf_rqst_wren_i,
-  input  wire logic [RAMINF_DATA_W-1:0] raminf_rqst_data_i,
-  output logic        raminf_rply_vld_o,
-  output logic        raminf_rply_error_o,
-  output logic [RAMINF_DATA_W-1:0] raminf_rply_data_o,
+  input  wire logic        ramface_ce_i,
+  input  wire logic        ramface_rqst_vld_i,
+  input  wire logic [RAMFACE_ADDR_W-1:0] ramface_rqst_addr_i,
+  input  wire logic [RAMFACE_DATA_W/8-1:0] ramface_rqst_wren_i,
+  input  wire logic [RAMFACE_DATA_W-1:0] ramface_rqst_data_i,
+  output logic        ramface_rply_vld_o,
+  output logic        ramface_rply_error_o,
+  output logic [RAMFACE_DATA_W-1:0] ramface_rply_data_o,
 
   // ---------------------------------------------------------------------
   // the design inputs (the *_i of the module, driven by tb_main.cpp)
@@ -124,26 +124,26 @@ module tb_recipe_top
 );
 
   // ---------------------------------------------------------------------------
-  // the raminf register face, plain <-> struct
+  // the ramface register face, plain <-> struct
   // ---------------------------------------------------------------------------
-  Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_DATA_W/8)::rqst_t  raminf_rqst;
-  Raminf #(RAMINF_DATA_W)::rply_t                                  raminf_rply;
+  Ramface #(RAMFACE_DATA_W, RAMFACE_ADDR_W, RAMFACE_DATA_W/8)::rqst_t  ramface_rqst;
+  Ramface #(RAMFACE_DATA_W)::rply_t                                  ramface_rply;
 
-  assign raminf_rqst = '{vld:  raminf_rqst_vld_i,
-                         wren: raminf_rqst_wren_i,
-                         addr: raminf_rqst_addr_i,
-                         data: raminf_rqst_data_i};
-  assign raminf_rply_vld_o   = raminf_rply.vld;
-  assign raminf_rply_error_o = raminf_rply.error;
-  assign raminf_rply_data_o  = raminf_rply.data;
+  assign ramface_rqst = '{vld:  ramface_rqst_vld_i,
+                         wren: ramface_rqst_wren_i,
+                         addr: ramface_rqst_addr_i,
+                         data: ramface_rqst_data_i};
+  assign ramface_rply_vld_o   = ramface_rply.vld;
+  assign ramface_rply_error_o = ramface_rply.error;
+  assign ramface_rply_data_o  = ramface_rply.data;
 
   // ---------------------------------------------------------------------------
   // the external memory faces, plain <-> struct
   // ---------------------------------------------------------------------------
-  Raminf #(MEM_RW_VAL_W, MEM_RW_ADDR_W, MEM_RW_VAL_W/8)::rqst_t mem_rw_rqst;
-  Raminf #(MEM_RW_VAL_W)::rply_t                                mem_rw_rply;
-  Raminf #(MEM_RO_WIDTH, MEM_RO_ADDR_W_MAX)::rqst_ro_t          mem_ro_rqst;
-  Raminf #(MEM_RO_WIDTH)::rply_t                                mem_ro_rply;
+  Ramface #(MEM_RW_VAL_W, MEM_RW_ADDR_W, MEM_RW_VAL_W/8)::rqst_t mem_rw_rqst;
+  Ramface #(MEM_RW_VAL_W)::rply_t                                mem_rw_rply;
+  Ramface #(MEM_RO_WIDTH, MEM_RO_ADDR_W_MAX)::rqst_ro_t          mem_ro_rqst;
+  Ramface #(MEM_RO_WIDTH)::rply_t                                mem_ro_rply;
 
   // the dut drives the request structs, the plain ports expose their fields
   assign mem_rw_rqst_vld_o  = mem_rw_rqst.vld;
@@ -167,8 +167,8 @@ module tb_recipe_top
   recipe_test_bench_module #(
     .BASE_ADDR        (0),
     .SKMAP_BYTE_ALIGN (SKMAP_BYTE_ALIGN),
-    .RAMINF_ADDR_W    (RAMINF_ADDR_W),
-    .RAMINF_DATA_W    (RAMINF_DATA_W),
+    .RAMFACE_ADDR_W    (RAMFACE_ADDR_W),
+    .RAMFACE_DATA_W    (RAMFACE_DATA_W),
     .RO_LEN           (RO_LEN),
     .RO_VAL_W         (RO_VAL_W),
     .RW_LEN           (RW_LEN),
@@ -185,9 +185,9 @@ module tb_recipe_top
     .REGS_WT_INIT     (REGS_WT_INIT)
   ) dut (
     .clk_i             (clk_i),
-    .raminf_ce_i       (raminf_ce_i),
-    .raminf_rqst_i     (raminf_rqst),
-    .raminf_rply_o     (raminf_rply),
+    .ramface_ce_i       (ramface_ce_i),
+    .ramface_rqst_i     (ramface_rqst),
+    .ramface_rply_o     (ramface_rply),
 
     .bit_bool_rc_i     (bit_bool_rc_i),
     .bit_bool_rc_clear_o(bit_bool_rc_clear_o),

@@ -6,7 +6,7 @@
 //
 // The same cocotb test file test_skmap_module_recipe.py runs on both tops.
 // Two adaptations make the verilated model look like the vhdl one:
-//   * the raminf bus and the two external memory faces are plain signals (a
+//   * the ramface bus and the two external memory faces are plain signals (a
 //     verilated packed struct has no children for cocotb), the python shim
 //     recipe_test_bench_module.py registers struct like views
 //     (dut.mem_rw_rqst_o.en and friends) on the cocotb handle of this top,
@@ -28,26 +28,26 @@
 //
 // The parameters are the generics of the vhdl testbench run.py; the latencies
 // are exposed as the RAMFACE_LATENCY parameter that tbskel.ramface reads from
-// the dut (its value is fed to the module as its RAMINF_LATENCY, one single
+// the dut (its value is fed to the module as its RAMFACE_LATENCY, one single
 // source of truth for the bus latency).
 
 `default_nettype none
 
 module tb_skmap_recipe_cocotb_top
-  import basic_pkg::*;
-  import raminf_pkg::*;
-  import skmap_pkg::*; #(
-  // the raminf bus (the RAMFACE_* generics of the vhdl testbench)
+  import sksv_basic_pkg::*;
+  import sksv_ramface_pkg::*;
+  import sksv_skmap_pkg::*; #(
+  // the ramface bus (the RAMFACE_* generics of the vhdl testbench)
   parameter int unsigned BASE_ADDR              = 0,
   parameter int unsigned RAMFACE_ADDR_W         = 12,
   parameter int unsigned RAMFACE_DATA_W         = 32,
   parameter int unsigned RAMFACE_WREN_W         = RAMFACE_DATA_W/8,
-  // replica of skmap_module_ipkg.get_RAMFACE_LATENCY of the vhdl recipe (the
+  // replica of skhd_skmap_module_ipkg.get_RAMFACE_LATENCY of the vhdl recipe (the
   // regs latency and the external memory latencies, plus the reply combine
   // latency), the value tbskel.ramface reads from the dut
   parameter int unsigned RAMFACE_LATENCY        =
-      (((raminf_pkg::RAMINF_REGS_LATENCY) > ((MEM_RW_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)) ? (raminf_pkg::RAMINF_REGS_LATENCY) : ((MEM_RW_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY))) > ((MEM_RO_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)) ? ((raminf_pkg::RAMINF_REGS_LATENCY) > ((MEM_RW_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)) ? (raminf_pkg::RAMINF_REGS_LATENCY) : ((MEM_RW_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY))) : ((MEM_RO_LATENCY + raminf_pkg::RAMINF_RQST_LOCAL_DECODE_LATENCY)))
-      + raminf_pkg::raminf_rply_combine_get_latency(4),
+      (((sksv_ramface_pkg::RAMFACE_REGS_LATENCY) > ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? (sksv_ramface_pkg::RAMFACE_REGS_LATENCY) : ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY))) > ((MEM_RO_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? ((sksv_ramface_pkg::RAMFACE_REGS_LATENCY) > ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? (sksv_ramface_pkg::RAMFACE_REGS_LATENCY) : ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY))) : ((MEM_RO_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)))
+      + sksv_ramface_pkg::ramface_rply_combine_get_latency(4),
   // the design parameters (the k registers / flags of the recipe, the
   // generics of the vhdl testbench)
   parameter int unsigned SKMAP_BYTE_ALIGN       = 4,
@@ -73,26 +73,26 @@ module tb_skmap_recipe_cocotb_top
   parameter int unsigned INT_33                 = 33
 ) (
   input  wire logic clk_i,
-  input  wire logic raminf_ce_i,
+  input  wire logic ramface_ce_i,
 
-  // raminf request (the plain signal view of Raminf::rqst_t, the python shim
+  // ramface request (the plain signal view of Ramface::rqst_t, the python shim
   // presents it to the test as the record dut.ramface_rqst_i, addr counts
   // RAMFACE_DATA_W/8 sized words)
-  input  wire logic                        raminf_rqst_vld_i,
-  input  wire logic [RAMFACE_ADDR_W-1:0]   raminf_rqst_addr_i,
-  input  wire logic [RAMFACE_WREN_W-1:0]   raminf_rqst_wren_i,
-  input  wire logic [RAMFACE_DATA_W-1:0]   raminf_rqst_data_i,
-  // raminf reply (the plain signal view of Raminf::rply_t, the record
+  input  wire logic                        ramface_rqst_vld_i,
+  input  wire logic [RAMFACE_ADDR_W-1:0]   ramface_rqst_addr_i,
+  input  wire logic [RAMFACE_WREN_W-1:0]   ramface_rqst_wren_i,
+  input  wire logic [RAMFACE_DATA_W-1:0]   ramface_rqst_data_i,
+  // ramface reply (the plain signal view of Ramface::rply_t, the record
   // dut.ramface_rply_o of the test)
-  output logic                        raminf_rply_vld_o,
-  output logic                        raminf_rply_error_o,
-  output logic [RAMFACE_DATA_W-1:0]   raminf_rply_data_o,
+  output logic                        ramface_rply_vld_o,
+  output logic                        ramface_rply_error_o,
+  output logic [RAMFACE_DATA_W-1:0]   ramface_rply_data_o,
 
   // external memory rw face (the records dut.mem_rw_rqst_o /
   // dut.mem_rw_rply_i of the test, the loopback ram of the cocotb
   // reg_loopback process drives the reply and samples the request)
   output logic                                    mem_rw_rqst_vld_o,
-  output logic [basic_pkg::ceil_log2(MEM_RW_LEN)-1:0] mem_rw_rqst_addr_o,
+  output logic [$clog2(MEM_RW_LEN)-1:0] mem_rw_rqst_addr_o,
   output logic [MEM_RW_VAL_W/8-1:0]               mem_rw_rqst_wren_o,
   output logic [MEM_RW_VAL_W-1:0]                 mem_rw_rqst_data_o,
   input  wire logic                                    mem_rw_rply_vld_i,
@@ -113,14 +113,14 @@ module tb_skmap_recipe_cocotb_top
   // unpacked lane arrays, see the comment at the top of the file
   input  wire logic [RO_VAL_W-1:0]                     regs_ro_i [RO_LEN==0 ? 1 : RO_LEN],
   input  wire logic [RW_VAL_W-1:0]                     regs_rc_i [RW_LEN==0 ? 1 : RW_LEN],
-  input  wire logic [basic_pkg::ceil_div(INT_33, 5)-1:0] reg_s_rc_i,
+  input  wire logic [sksv_basic_pkg::ceil_div(INT_33, 5)-1:0] reg_s_rc_i,
   input  wire logic                                    debug_flag0_i,
   input  wire logic                                    info_flag1_i,
   input  wire logic                                    warn_flag2_i,
   input  wire logic                                    error_flag3_i,
   input  wire logic                                    fatal_flag4_i,
   input  wire logic [3-1:0]                            debug_flag_vec_i,
-  input  wire logic [basic_pkg::ceil_log2(MEM_RW_LEN)-1:0] mem_rw_ptr_i,
+  input  wire logic [$clog2(MEM_RW_LEN)-1:0] mem_rw_ptr_i,
 
   // the wt trigger of regs_wt and its value (the reg_loopback process of the
   // test replays the written value on the five design flags)
@@ -128,11 +128,11 @@ module tb_skmap_recipe_cocotb_top
   output logic [5-1:0]                            regs_wt_o
 );
 
-  typedef Raminf #(RAMFACE_DATA_W, RAMFACE_ADDR_W, RAMFACE_WREN_W)::rqst_t raminf_rqst_t;
-  typedef Raminf #(RAMFACE_DATA_W)::rply_t                                 raminf_rply_t;
+  typedef Ramface #(RAMFACE_DATA_W, RAMFACE_ADDR_W, RAMFACE_WREN_W)::rqst_t ramface_rqst_t;
+  typedef Ramface #(RAMFACE_DATA_W)::rply_t                                 ramface_rply_t;
 
-  raminf_rqst_t raminf_rqst;
-  raminf_rply_t raminf_rply;
+  ramface_rqst_t ramface_rqst;
+  ramface_rply_t ramface_rply;
 
   // the request of the test, assembled into the struct of the module without a
   // pipeline stage (a verilated packed struct has no children for cocotb to
@@ -145,23 +145,23 @@ module tb_skmap_recipe_cocotb_top
   // path stays direct as well: the latency of the module is the one of its
   // parameters)
   always_comb begin
-    raminf_rqst.vld  = raminf_rqst_vld_i;
-    raminf_rqst.addr = raminf_rqst_addr_i;
-    raminf_rqst.wren = raminf_rqst_wren_i;
-    raminf_rqst.data = raminf_rqst_data_i;
+    ramface_rqst.vld  = ramface_rqst_vld_i;
+    ramface_rqst.addr = ramface_rqst_addr_i;
+    ramface_rqst.wren = ramface_rqst_wren_i;
+    ramface_rqst.data = ramface_rqst_data_i;
   end
 
-  assign raminf_rply_vld_o   = raminf_rply.vld;
-  assign raminf_rply_error_o = raminf_rply.error;
-  assign raminf_rply_data_o  = raminf_rply.data;
+  assign ramface_rply_vld_o   = ramface_rply.vld;
+  assign ramface_rply_error_o = ramface_rply.error;
+  assign ramface_rply_data_o  = ramface_rply.data;
 
   // the memory structs (the module drives the request structs, the plain
   // output signals are the record view of the test, the reply inputs come
   // back from the loopback rams of the test)
-  typedef Raminf #(MEM_RW_VAL_W, basic_pkg::ceil_log2(MEM_RW_LEN), MEM_RW_VAL_W/8)::rqst_t    mem_rw_rqst_t;
-  typedef Raminf #(MEM_RO_WIDTH,  MEM_RO_ADDR_W,  MEM_RO_WIDTH/8)::rqst_ro_t                          mem_ro_rqst_t;
-  typedef Raminf #(MEM_RW_VAL_W)::rply_t                                                              mem_rw_rply_t;
-  typedef Raminf #(MEM_RO_WIDTH)::rply_t                                                              mem_ro_rply_t;
+  typedef Ramface #(MEM_RW_VAL_W, $clog2(MEM_RW_LEN), MEM_RW_VAL_W/8)::rqst_t    mem_rw_rqst_t;
+  typedef Ramface #(MEM_RO_WIDTH,  MEM_RO_ADDR_W,  MEM_RO_WIDTH/8)::rqst_ro_t                          mem_ro_rqst_t;
+  typedef Ramface #(MEM_RW_VAL_W)::rply_t                                                              mem_rw_rply_t;
+  typedef Ramface #(MEM_RO_WIDTH)::rply_t                                                              mem_ro_rply_t;
 
   mem_rw_rqst_t mem_rw_rqst;
   mem_rw_rply_t mem_rw_rply;
@@ -236,10 +236,10 @@ module tb_skmap_recipe_cocotb_top
   recipe_test_bench_module #(
     .BASE_ADDR          (BASE_ADDR),
     .SKMAP_BYTE_ALIGN   (SKMAP_BYTE_ALIGN),
-    .RAMINF_ADDR_W      (RAMFACE_ADDR_W),
-    .RAMINF_DATA_W      (RAMFACE_DATA_W),
-    .RAMINF_WREN_W      (RAMFACE_WREN_W),
-    .RAMINF_LATENCY     (RAMFACE_LATENCY),
+    .RAMFACE_ADDR_W      (RAMFACE_ADDR_W),
+    .RAMFACE_DATA_W      (RAMFACE_DATA_W),
+    .RAMFACE_WREN_W      (RAMFACE_WREN_W),
+    .RAMFACE_LATENCY     (RAMFACE_LATENCY),
     .RO_LEN             (RO_LEN),
     .RO_VAL_W           (RO_VAL_W),
     .RW_LEN             (RW_LEN),
@@ -256,9 +256,9 @@ module tb_skmap_recipe_cocotb_top
     .REGS_WT_INIT       (REGS_WT_INIT)
   ) i_recipe_test_bench_module (
     .clk_i              (clk_i),
-    .raminf_ce_i        (raminf_ce_i),
-    .raminf_rqst_i      (raminf_rqst),
-    .raminf_rply_o      (raminf_rply),
+    .ramface_ce_i        (ramface_ce_i),
+    .ramface_rqst_i      (ramface_rqst),
+    .ramface_rply_o      (ramface_rply),
     .bit_bool_rc_i      (bit_bool_rc_i),
     .bit_bool_rc_clear_o (bit_bool_rc_clear_o),
     .bit_ro_i           (bit_ro_i),

@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- axi4_ramface_ctrler test bench
+-- skhd_axi4_ramface_ctrler test bench
 --
 -- Drives the AXI4 slave interface with incrementing burst traffic and checks
 -- every read data beat, the write responses, the burst strobe behaviour and the
@@ -10,10 +10,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
-use work.basic_pkg.all;
-use work.vec_pkg.all;
-use work.ramface_pkg.all;
-use work.axi4_pkg.all;
+use work.skhd_basic_pkg.all;
+use work.skhd_vec_pkg.all;
+use work.skhd_ramface_pkg.all;
+use work.skhd_axi4_pkg.all;
 
 use work.tb_axi4_ramface_ctrler_ipkg.all;
 
@@ -770,7 +770,7 @@ begin
         report "FAILED with "&natural'image(err_v)&" errors and "&natural'image(chk_v)&" checks" severity NOTE;
       end if;
       assert err_v = 0
-        report "axi4_ramface_ctrler test failed"
+        report "skhd_axi4_ramface_ctrler test failed"
         severity FAILURE;
 
       sim_end <= true;
@@ -801,7 +801,7 @@ begin
 
   ------------------------------------------------------------------
   ------------------------------------------------------------------
-  i_dut : entity work.axi4_ramface_ctrler
+  i_dut : entity work.skhd_axi4_ramface_ctrler
   generic map (
     ADDR_W          => ADDR_W,
     DATA_W          => DATA_W,

@@ -3,7 +3,7 @@
 // vhdl testbench (fw/tb/vhdl/skmap/tb_py_skmap_tree/test_skmap_tree.py), run
 // through the c++ skmap driver (sw/lib/cpp/skmap) instead of the python one.
 //
-// The class SimRegio adapts the raminf bus of the verilator model to
+// The class SimRegio adapts the ramface bus of the verilator model to
 // hdlskel::regio::Regio (the driver's bus abstraction), so the test below
 // talks to the simulated hardware exactly like the python test talks to nvc:
 //
@@ -80,11 +80,11 @@ struct Sim {
   void rqst_idle() {
     // the register face is always enabled (the ramface_ce_i the vhdl cocotb
     // test sets to 1 before the first clock edge)
-    top->raminf_ce_i      = 1;
-    top->raminf_rqst_vld_i  = 0;
-    top->raminf_rqst_addr_i = 0;
-    top->raminf_rqst_wren_i = 0;
-    top->raminf_rqst_data_i = 0;
+    top->ramface_ce_i      = 1;
+    top->ramface_rqst_vld_i  = 0;
+    top->ramface_rqst_addr_i = 0;
+    top->ramface_rqst_wren_i = 0;
+    top->ramface_rqst_data_i = 0;
   }
 
   // idle cycles with no reply on the bus (flushes any in flight reply before
@@ -92,23 +92,23 @@ struct Sim {
   void quiesce() {
     for (int idle = 0; idle < 8; ) {
       cycle();
-      if (top->raminf_rply_vld_o) { idle = 0; }
+      if (top->ramface_rply_vld_o) { idle = 0; }
       else { ++idle; }
     }
   }
 
   uint32_t rd_word(uint32_t addr_word) {
-    top->raminf_rqst_vld_i  = 1;
-    top->raminf_rqst_addr_i = addr_word;
-    top->raminf_rqst_wren_i = 0;
-    top->raminf_rqst_data_i = 0;
+    top->ramface_rqst_vld_i  = 1;
+    top->ramface_rqst_addr_i = addr_word;
+    top->ramface_rqst_wren_i = 0;
+    top->ramface_rqst_data_i = 0;
     cycle();
     rqst_idle();
     for (int ii = 0; ii < 256; ii++) {
       cycle();
-      if (top->raminf_rply_vld_o) {
-        if (top->raminf_rply_error_o) throw BusError("reply reported an error");
-        uint32_t data = top->raminf_rply_data_o;
+      if (top->ramface_rply_vld_o) {
+        if (top->ramface_rply_error_o) throw BusError("reply reported an error");
+        uint32_t data = top->ramface_rply_data_o;
         quiesce();
         return data;
       }
@@ -117,10 +117,10 @@ struct Sim {
   }
 
   void wr_word(uint32_t addr_word, uint32_t data, uint32_t wren) {
-    top->raminf_rqst_vld_i  = 1;
-    top->raminf_rqst_addr_i = addr_word;
-    top->raminf_rqst_wren_i = wren;
-    top->raminf_rqst_data_i = data;
+    top->ramface_rqst_vld_i  = 1;
+    top->ramface_rqst_addr_i = addr_word;
+    top->ramface_rqst_wren_i = wren;
+    top->ramface_rqst_data_i = data;
     cycle();
     rqst_idle();
     quiesce();

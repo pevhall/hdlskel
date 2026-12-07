@@ -5,7 +5,7 @@ import skmap
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge
 
-# This test bench simulates the `skmap_module` entity of the library directly
+# This test bench simulates the `skhd_skmap_module` entity of the library directly
 # (run.sh names it as the top), with generics picked on the command line and no
 # recipe behind it. Nothing is known about its registers, so the module is built
 # with `allow_unknowen`: `skmap` returns its own `ModuleUnkowen`, which takes the

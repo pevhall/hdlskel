@@ -28,14 +28,14 @@ SV_LIB = ROOT / 'fw' / 'lib' / 'sv'
 
 # the system verilog library a generated module needs (the file list of the
 # test benches under fw/tb/sv, in package first order)
-SV_FILES = ([SV_LIB / 'pkg' / 'basic_pkg.sv'] +
-            [SV_LIB / 'raminf' / 'raminf_pkg.sv'] +
-            [SV_LIB / name for name in ('delay_const.sv', 'reduce_tree_bitwise.sv',
-                                        'reduce_tree_num.sv', 'mux_sel_1hot.sv')] +
-            [SV_LIB / 'raminf' / name for name in (
-                'raminf_rqst_local_decode.sv', 'raminf_map_local.sv',
-                'raminf_regs_k.sv', 'raminf_regs_rw.sv', 'raminf_rply_combine.sv')]
-           + [SV_LIB / 'skmap' / name for name in ('skmap_pkg.sv', 'skmap_unit.sv')])
+SV_FILES = ([SV_LIB / 'pkg' / 'sksv_basic_pkg.sv'] +
+            [SV_LIB / 'ramface' / 'sksv_ramface_pkg.sv'] +
+            [SV_LIB / name for name in ('sksv_delay_fixed.sv', 'sksv_reduce_bitwise_tree.sv',
+                                        'sksv_reduce_num_tree.sv', 'sksv_mux_1hot.sv')] +
+            [SV_LIB / 'ramface' / name for name in (
+                'sksv_ramface_rqst_local_decode.sv', 'sksv_ramface_map_local.sv',
+                'sksv_ramface_regs_k.sv', 'sksv_ramface_regs_rw.sv', 'sksv_ramface_rply_combine.sv')]
+           + [SV_LIB / 'skmap' / name for name in ('sksv_skmap_pkg.sv', 'sksv_skmap_module.sv')])
 
 VERILATOR_WARNINGS = ['-Wno-UNUSEDSIGNAL', '-Wno-UNUSEDPARAM', '-Wno-BLKSEQ',
                       '-Wno-DECLFILENAME', '-Wno-MULTIDRIVEN']
@@ -193,8 +193,8 @@ def test_external_mem_generation(tmp_path : Path):
     assert 'rqst_ro_t mem_ro_rqst_o' in src
     assert 'rply_t mem_ro_rply_i' in src
     # the ro reply is consumed by the vec, the read strobe drives the request
-    assert 'mem_ro_rqst_o.vld  = vec_raminf_external_mem_rqst_en_rd[1]' in src
-    assert 'vec_raminf_external_mem_rply[1].vld   = mem_ro_rply_i.vld' in src
+    assert 'mem_ro_rqst_o.vld  = vec_ramface_external_mem_rqst_en_rd[1]' in src
+    assert 'vec_ramface_external_mem_rply[1].vld   = mem_ro_rply_i.vld' in src
     # the size reservation of the recipe
     assert 'SKMAP_SIZE_RESERVED           = 4096' in src
 
@@ -205,10 +205,10 @@ def test_external_mem_verilator_lint(tmp_path : Path):
     recipe.write_text(RECIPE_MEM)
     src_file = tmp_path / 'sv_test_module.sv'
     skmap.generate_sv_module(recipe, src_file)
-    # RAMINF_DATA_W has no default in the generated module, a lint run with the
+    # RAMFACE_DATA_W has no default in the generated module, a lint run with the
     # module itself as top has to give it (a design gives it at instantiation)
     cmd = (['verilator', '--lint-only', '-Wall'] + VERILATOR_WARNINGS +
-           ['--top-module', 'sv_test_module', '-GRAMINF_DATA_W=32'] +
+           ['--top-module', 'sv_test_module', '-GRAMFACE_DATA_W=32'] +
            [str(f) for f in SV_FILES] + [str(src_file)])
     res = subprocess.run(cmd, capture_output = True, text = True)
     assert res.returncode == 0, res.stderr
@@ -220,10 +220,10 @@ def test_verilator_lint(tmp_path : Path):
     recipe = tmp_path / 'sv_test_module.toml'
     recipe.write_text(RECIPE)
     skmap.generate_sv_module(recipe, src_file)
-    # RAMINF_DATA_W has no default in the generated module, a lint run with the
+    # RAMFACE_DATA_W has no default in the generated module, a lint run with the
     # module itself as top has to give it (a design gives it at instantiation)
     cmd = (['verilator', '--lint-only', '-Wall'] + VERILATOR_WARNINGS +
-           ['--top-module', 'sv_test_module', '-GRAMINF_DATA_W=32'] +
+           ['--top-module', 'sv_test_module', '-GRAMFACE_DATA_W=32'] +
            [str(f) for f in SV_FILES] + [str(src_file)])
     res = subprocess.run(cmd, capture_output = True, text = True)
     assert res.returncode == 0, res.stderr
@@ -236,8 +236,8 @@ RECIPE_SIGNED = RECIPE.replace(
     '  {name = "K_S8",   t = "s8",     desc = "k signed"},')
 TOP_SIGNED = """
 module sv_test_top #(parameter int K_S8 = 0) ();
-  // RAMINF_DATA_W has no default in the generated module, it has to be given
-  sv_test_module #(.K_S8(K_S8), .RAMINF_DATA_W(32)) u ();   // the ports are not needed here
+  // RAMFACE_DATA_W has no default in the generated module, it has to be given
+  sv_test_module #(.K_S8(K_S8), .RAMFACE_DATA_W(32)) u ();   // the ports are not needed here
   initial begin #1; $display("elaborated"); $finish; end
 endmodule
 """

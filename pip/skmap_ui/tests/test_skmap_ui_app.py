@@ -5198,3 +5198,149 @@ def test_mem_view_sign_extends_like_the_register_map():
             assert app._value_str(mem, 0) == "0xFF8"
 
     _run(run())
+
+
+# ---------------------------------------------------------------------------
+# the previous-position stack ('[' back / ']' forward)
+# ---------------------------------------------------------------------------
+
+
+def test_history_r_pushes_and_brackets_navigate():
+    """'r' on a table row pushes its address; '[' walks the stack back,
+    ']' forward; a push after going back drops the forward tail (the
+    stack does not branch, like a browser history)."""
+    async def run():
+        top = make_demo()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            sysctrl = top.kids_cached()[0]
+            status = sysctrl.arr_reg_var[0]  # STATUS (ro), row 0
+            ctrl = sysctrl.arr_reg_var[1]    # CTRL (rw), row 1
+            await _select_node(app, _find_node(app, sysctrl), pilot)
+            app.table.focus()
+            assert app._hist_addr == [] and app._hist_pos == -1
+            # '[' / ']' on an empty stack do nothing
+            await pilot.press("left_square_bracket")
+            await pilot.press("right_square_bracket")
+            assert app._hist_addr == [] and app._hist_pos == -1
+
+            # read STATUS, then CTRL: two entries, position at the end
+            app.table.move_cursor(row=0, column=0)
+            await pilot.press("r")
+            assert app._hist_addr == [status.addr]
+            assert app._hist_pos == 0
+            app.table.move_cursor(row=1, column=0)
+            await pilot.press("r")
+            assert app._hist_addr == [status.addr, ctrl.addr]
+            assert app._hist_pos == 1
+
+            # '[' shows the previous position: the cursor moves to row 0
+            await pilot.press("left_square_bracket")
+            for _ in range(50):
+                await pilot.pause()
+                if app.table.cursor_row == 0:
+                    break
+            assert app._hist_pos == 0
+            assert app.table.cursor_row == 0
+
+            # a new push after going back truncates the forward tail
+            app.table.move_cursor(row=0, column=0)
+            await pilot.press("r")
+            assert app._hist_addr == [status.addr, status.addr]
+            assert app._hist_pos == 1
+            # ']' now has nothing in front of the position
+            await pilot.press("right_square_bracket")
+            assert app._hist_pos == 1
+    _run(run())
+
+
+def test_history_enter_write_pushes():
+    """enter on an rw row submits a write: the address of the written
+    register lands on the stack."""
+    async def run():
+        top = make_demo()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            sysctrl = top.kids_cached()[0]
+            ctrl = sysctrl.arr_reg_var[1]    # CTRL (rw), row 1
+            await _select_node(app, _find_node(app, sysctrl), pilot)
+            app.table.focus()
+            app.table.move_cursor(row=1, column=0)
+            await pilot.press("enter")
+            await pilot.pause()
+            app.value_input.value = "0x11"
+            await pilot.press("enter")
+            assert app._hist_addr == [ctrl.addr]
+            assert app._hist_pos == 0
+            for _ in range(500):
+                if ctrl.read_uint_cached() == 0x11:
+                    break
+                await pilot.pause()
+            assert ctrl.read_uint_cached() == 0x11
+    _run(run())
+
+
+def test_history_navigates_across_modules():
+    """The stack stores addresses only: a jump resolves them over the
+    whole module tree and switches the shown module."""
+    async def run():
+        top = make_demo()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            sysctrl = top.kids_cached()[0]
+            pmu = top.kids_cached()[1]
+            ctrl = sysctrl.arr_reg_var[1]        # CTRL (rw)
+            event = pmu.arr_reg_var[0]           # V_EVENT (rc)
+            # read CTRL in the SYSCTRL map
+            await _select_node(app, _find_node(app, sysctrl), pilot)
+            app.table.focus()
+            app.table.move_cursor(row=1, column=0)
+            await pilot.press("r")
+            # read V_EVENT in the PMU map
+            await _select_node(app, _find_node(app, pmu), pilot)
+            app.table.focus()
+            app.table.move_cursor(row=0, column=0)
+            await pilot.press("r")
+            assert app._hist_addr == [ctrl.addr, event.addr]
+            # '[' jumps back: the SYSCTRL map is shown, cursor on CTRL
+            await pilot.press("left_square_bracket")
+            for _ in range(50):
+                await pilot.pause()
+                if app._row_module is sysctrl and app.table.cursor_row == 1:
+                    break
+            assert app._row_module is sysctrl
+            assert app._restore_cursor_key == app._row_keys[1]
+            assert app._row_objs[app._row_keys[1]] is ctrl
+            # ']' jumps forward again: the PMU map with V_EVENT
+            await pilot.press("right_square_bracket")
+            for _ in range(50):
+                await pilot.pause()
+                if app._row_module is pmu and app.table.cursor_row == 0:
+                    break
+            assert app._row_module is pmu
+            assert app._restore_cursor_key == app._row_keys[0]
+    _run(run())
+
+
+def test_history_stack_overflow_drops_oldest():
+    """A push beyond 128 addresses drops the oldest entry."""
+    async def run():
+        top = make_demo()
+        app = SkmapUiApp(top)
+        async with app.run_test(size=(90, 30)) as pilot:
+            await _wait_asserts(app, pilot)
+            sysctrl = top.kids_cached()[0]
+            status = sysctrl.arr_reg_var[0]
+            for _ in range(130):
+                app._hist_push_asset(status)
+            assert len(app._hist_addr) == app._HIST_MAX == 128
+            assert app._hist_pos == 127
+            # a step back still lands on the (same) remembered address
+            app._hist_show_current()
+            await pilot.pause()
+            assert app._row_module is sysctrl
+            assert app.table.cursor_row == 0
+    _run(run())

@@ -12,65 +12,65 @@
 //     rc flags inputs: a write of N to the wt register trigger_flags sets the
 //     flags bits enabled by the written value (the same loopback of the vhdl
 //     generate blocks).
-// The replies of all modules are combined by raminf_rply_combine (replica of
-// the ramface_rply_combine of the vhdl top).
+// The replies of all modules are combined by sksv_ramface_rply_combine (replica of
+// the skhd_ramface_rply_combine of the vhdl top).
 //
-// The raminf bus is exposed as plain signals (no struct on the top ports) so
+// The ramface bus is exposed as plain signals (no struct on the top ports) so
 // tb_main.cpp can drive it with a hdlskel::regio::Regio backend and run the
 // test of test_skmap_tree.py through the c++ skmap driver.
 //
 // The clock comes from tb_main.cpp: the --timing scheduler of the verilator
 // version used here (5.020) livelocks on the reduction tree of the reply
-// combine, the same reason tb_skmap_unit drives the clock externally.
+// combine, the same reason tb_skmap_module drives the clock externally.
 
 `default_nettype none
 
 module tb_skmap_tree_top
-  import raminf_pkg::*;
-  import skmap_pkg::*; #(
+  import sksv_ramface_pkg::*;
+  import sksv_skmap_pkg::*; #(
   parameter int unsigned TREE_DEPTH       = 16,
   parameter int unsigned TREE_WIDTH       = 15,
   parameter int unsigned SKMAP_BYTE_ALIGN = 1,
   parameter int unsigned TOTAL_MODULES    = TREE_DEPTH+TREE_WIDTH-1,
-  parameter int unsigned RAMINF_ADDR_W    = 30,
-  parameter int unsigned RAMINF_DATA_W    = 32,
-  parameter int unsigned RAMINF_WREN_W    = RAMINF_DATA_W/8,
+  parameter int unsigned RAMFACE_ADDR_W    = 30,
+  parameter int unsigned RAMFACE_DATA_W    = 32,
+  parameter int unsigned RAMFACE_WREN_W    = RAMFACE_DATA_W/8,
   // the latency of a reply of a single module: the regs of the module plus the
   // reply combiner of that one module (the vhdl get_RAMFACE_LATENCY(0) of
   // test_skmap_tree_top_ipkg plus one reply of the combiner)
-  parameter int unsigned RAMINF_LATENCY_MODULE = RAMINF_REGS_LATENCY
-                                                   + raminf_pkg::raminf_rply_combine_get_latency(2),
+  parameter int unsigned RAMFACE_LATENCY_MODULE = RAMFACE_REGS_LATENCY
+                                                   + sksv_ramface_pkg::ramface_rply_combine_get_latency(2),
   // the latency the whole tree answers with: the replica of the RAMFACE_LATENCY
   // generic of the vhdl top, whose default is
   // `4 + get_ramface_latency(TOTAL_MODULES)`. It is a parameter so it can be
-  // overridden with `-GRAMINF_LATENCY=<n>` the way the vhdl generic is
-  // overridden with `-g`, and it has to stay at or above RAMINF_LATENCY_MODULE
-  parameter int unsigned RAMINF_LATENCY        = 4 + RAMINF_LATENCY_MODULE
-                                                   + raminf_pkg::raminf_rply_combine_get_latency(TOTAL_MODULES),
+  // overridden with `-GRAMFACE_LATENCY=<n>` the way the vhdl generic is
+  // overridden with `-g`, and it has to stay at or above RAMFACE_LATENCY_MODULE
+  parameter int unsigned RAMFACE_LATENCY        = 4 + RAMFACE_LATENCY_MODULE
+                                                   + sksv_ramface_pkg::ramface_rply_combine_get_latency(TOTAL_MODULES),
   // the latency left for the reply combiner of this top (the vhdl
   // RAMFACE_LATENCY_COMBINE constant, the difference of the two above)
-  parameter int unsigned RAMINF_LATENCY_COMBINE = RAMINF_LATENCY - RAMINF_LATENCY_MODULE
+  parameter int unsigned RAMFACE_LATENCY_COMBINE = RAMFACE_LATENCY - RAMFACE_LATENCY_MODULE
 ) (
   input  wire logic                     clk_i,
   // register face enable (the ramface_ce_i of the vhdl top, which forwards it
   // to every module and to the reply combine; the vhdl defaults it to '1', a
   // system verilog port has no default so tb_main.cpp drives it)
-  input  wire logic                     raminf_ce_i,
+  input  wire logic                     ramface_ce_i,
 
-  // raminf request (the plain signal view of Raminf::rqst_t, driven by
-  // tb_main.cpp, addr counts RAMINF_DATA_W/8 sized words)
-  input  wire logic                     raminf_rqst_vld_i,
-  input  wire logic [RAMINF_ADDR_W-1:0] raminf_rqst_addr_i,
-  input  wire logic [RAMINF_WREN_W-1:0] raminf_rqst_wren_i,
-  input  wire logic [RAMINF_DATA_W-1:0] raminf_rqst_data_i,
-  // raminf reply (the plain signal view of Raminf::rply_t)
-  output logic                          raminf_rply_vld_o,
-  output logic                          raminf_rply_error_o,
-  output logic [RAMINF_DATA_W-1:0]      raminf_rply_data_o
+  // ramface request (the plain signal view of Ramface::rqst_t, driven by
+  // tb_main.cpp, addr counts RAMFACE_DATA_W/8 sized words)
+  input  wire logic                     ramface_rqst_vld_i,
+  input  wire logic [RAMFACE_ADDR_W-1:0] ramface_rqst_addr_i,
+  input  wire logic [RAMFACE_WREN_W-1:0] ramface_rqst_wren_i,
+  input  wire logic [RAMFACE_DATA_W-1:0] ramface_rqst_data_i,
+  // ramface reply (the plain signal view of Ramface::rply_t)
+  output logic                          ramface_rply_vld_o,
+  output logic                          ramface_rply_error_o,
+  output logic [RAMFACE_DATA_W-1:0]      ramface_rply_data_o
 );
 
-  typedef Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W, RAMINF_WREN_W)::rqst_t raminf_rqst_t;
-  typedef Raminf #(RAMINF_DATA_W)::rply_t                                raminf_rply_t;
+  typedef Ramface #(RAMFACE_DATA_W, RAMFACE_ADDR_W, RAMFACE_WREN_W)::rqst_t ramface_rqst_t;
+  typedef Ramface #(RAMFACE_DATA_W)::rply_t                                ramface_rply_t;
 
   // -------------------------------------------------------------------------
   // latencies: the latency of a module and the latency of the whole tree are
@@ -86,8 +86,8 @@ module tb_skmap_tree_top
     // the reply of a module cannot be faster than the module itself (the vhdl
     // top has the same implicit constraint, its RAMFACE_LATENCY_COMBINE would
     // underflow a natural)
-    if (RAMINF_LATENCY < RAMINF_LATENCY_MODULE)
-      $fatal(1, "tb_skmap_tree_top: RAMINF_LATENCY(%0d) must be >= RAMINF_LATENCY_MODULE(%0d)", RAMINF_LATENCY, RAMINF_LATENCY_MODULE);
+    if (RAMFACE_LATENCY < RAMFACE_LATENCY_MODULE)
+      $fatal(1, "tb_skmap_tree_top: RAMFACE_LATENCY(%0d) must be >= RAMFACE_LATENCY_MODULE(%0d)", RAMFACE_LATENCY, RAMFACE_LATENCY_MODULE);
   end
 
   // -------------------------------------------------------------------------
@@ -115,20 +115,20 @@ module tb_skmap_tree_top
   // -------------------------------------------------------------------------
   // bus and replies
   // -------------------------------------------------------------------------
-  raminf_rqst_t raminf_rqst;
-  raminf_rply_t raminf_rply;
-  raminf_rply_t vec_raminf_rply [0:TOTAL_MODULES-1];
+  ramface_rqst_t ramface_rqst;
+  ramface_rply_t ramface_rply;
+  ramface_rply_t vec_ramface_rply [0:TOTAL_MODULES-1];
 
   always_comb begin
-    raminf_rqst.vld  = raminf_rqst_vld_i;
-    raminf_rqst.addr = raminf_rqst_addr_i;
-    raminf_rqst.wren = raminf_rqst_wren_i;
-    raminf_rqst.data = raminf_rqst_data_i;
+    ramface_rqst.vld  = ramface_rqst_vld_i;
+    ramface_rqst.addr = ramface_rqst_addr_i;
+    ramface_rqst.wren = ramface_rqst_wren_i;
+    ramface_rqst.data = ramface_rqst_data_i;
   end
 
-  assign raminf_rply_vld_o   = raminf_rply.vld;
-  assign raminf_rply_error_o = raminf_rply.error;
-  assign raminf_rply_data_o  = raminf_rply.data;
+  assign ramface_rply_vld_o   = ramface_rply.vld;
+  assign ramface_rply_error_o = ramface_rply.error;
+  assign ramface_rply_data_o  = ramface_rply.data;
 
   // -------------------------------------------------------------------------
   // depth chain: modules 0 to TREE_DEPTH-3 have a single kid (the next depth
@@ -145,17 +145,17 @@ module tb_skmap_tree_top
       .SKMAP_KIDS_LEN     (1),
       .SKMAP_KIDS_FLAT    (32'(addr_depth(IDX+1))),
       .SKMAP_BYTE_ALIGN   (SKMAP_BYTE_ALIGN),
-      .RAMINF_ADDR_W      (RAMINF_ADDR_W),
-      .RAMINF_DATA_W      (RAMINF_DATA_W),
-      .RAMINF_WREN_W      (RAMINF_WREN_W),
-      .RAMINF_LATENCY     (RAMINF_LATENCY_MODULE),
+      .RAMFACE_ADDR_W      (RAMFACE_ADDR_W),
+      .RAMFACE_DATA_W      (RAMFACE_DATA_W),
+      .RAMFACE_WREN_W      (RAMFACE_WREN_W),
+      .RAMFACE_LATENCY     (RAMFACE_LATENCY_MODULE),
       .TREE_DEPTH         (IDX),
       .TREE_WIDTH         (0)
     ) i_test_skmap_tree_module (
       .clk_i                    (clk_i),
-      .raminf_ce_i              (raminf_ce_i),
-      .raminf_rqst_i            (raminf_rqst),
-      .raminf_rply_o            (vec_raminf_rply[IDX]),
+      .ramface_ce_i              (ramface_ce_i),
+      .ramface_rqst_i            (ramface_rqst),
+      .ramface_rply_o            (vec_ramface_rply[IDX]),
       .trigger_flags_trigger_o  (trigger_flags_trigger),
       .trigger_flags_o          (trigger_flags),
       .flag_debug_i             (trigger_flags_vec[0]),
@@ -183,17 +183,17 @@ module tb_skmap_tree_top
     .SKMAP_KIDS_LEN     (TREE_WIDTH),
     .SKMAP_KIDS_FLAT    (build_branch_kids_flat()),
     .SKMAP_BYTE_ALIGN   (SKMAP_BYTE_ALIGN),
-    .RAMINF_ADDR_W      (RAMINF_ADDR_W),
-    .RAMINF_DATA_W      (RAMINF_DATA_W),
-    .RAMINF_WREN_W      (RAMINF_WREN_W),
-    .RAMINF_LATENCY     (RAMINF_LATENCY_MODULE),
+    .RAMFACE_ADDR_W      (RAMFACE_ADDR_W),
+    .RAMFACE_DATA_W      (RAMFACE_DATA_W),
+    .RAMFACE_WREN_W      (RAMFACE_WREN_W),
+    .RAMFACE_LATENCY     (RAMFACE_LATENCY_MODULE),
     .TREE_DEPTH         (BRANCH_IDX),
     .TREE_WIDTH         (0)
   ) i_branch_skmap_tree_module (
     .clk_i                    (clk_i),
-    .raminf_ce_i              (raminf_ce_i),
-    .raminf_rqst_i            (raminf_rqst),
-    .raminf_rply_o            (vec_raminf_rply[BRANCH_IDX]),
+    .ramface_ce_i              (ramface_ce_i),
+    .ramface_rqst_i            (ramface_rqst),
+    .ramface_rply_o            (vec_ramface_rply[BRANCH_IDX]),
     .trigger_flags_trigger_o  (branch_trigger_flags_trigger),
     .trigger_flags_o          (branch_trigger_flags),
     .flag_debug_i             (branch_trigger_flags_vec[0]),
@@ -217,17 +217,17 @@ module tb_skmap_tree_top
       .SKMAP_KIDS_LEN     (0),
       .SKMAP_KIDS_FLAT    ('0),
       .SKMAP_BYTE_ALIGN   (SKMAP_BYTE_ALIGN),
-      .RAMINF_ADDR_W      (RAMINF_ADDR_W),
-      .RAMINF_DATA_W      (RAMINF_DATA_W),
-      .RAMINF_WREN_W      (RAMINF_WREN_W),
-      .RAMINF_LATENCY     (RAMINF_LATENCY_MODULE),
+      .RAMFACE_ADDR_W      (RAMFACE_ADDR_W),
+      .RAMFACE_DATA_W      (RAMFACE_DATA_W),
+      .RAMFACE_WREN_W      (RAMFACE_WREN_W),
+      .RAMFACE_LATENCY     (RAMFACE_LATENCY_MODULE),
       .TREE_DEPTH         (TREE_DEPTH-1),
       .TREE_WIDTH         (IDX)
     ) i_test_skmap_tree_module (
       .clk_i                    (clk_i),
-      .raminf_ce_i              (raminf_ce_i),
-      .raminf_rqst_i            (raminf_rqst),
-      .raminf_rply_o            (vec_raminf_rply[TREE_DEPTH-1+IDX]),
+      .ramface_ce_i              (ramface_ce_i),
+      .ramface_rqst_i            (ramface_rqst),
+      .ramface_rply_o            (vec_ramface_rply[TREE_DEPTH-1+IDX]),
       .trigger_flags_trigger_o  (trigger_flags_trigger),
       .trigger_flags_o          (trigger_flags),
       .flag_debug_i             (trigger_flags_vec[0]),
@@ -239,17 +239,17 @@ module tb_skmap_tree_top
   end
 
   // -------------------------------------------------------------------------
-  // reply combine (replica of the ramface_rply_combine of the vhdl top)
+  // reply combine (replica of the skhd_ramface_rply_combine of the vhdl top)
   // -------------------------------------------------------------------------
-  raminf_rply_combine #(
-    .RAMINF_DATA_W (RAMINF_DATA_W),
+  sksv_ramface_rply_combine #(
+    .RAMFACE_DATA_W (RAMFACE_DATA_W),
     .WRKR_LEN      (TOTAL_MODULES),
-    .LATENCY       (RAMINF_LATENCY_COMBINE)
-  ) i_raminf_rply_combine (
+    .LATENCY       (RAMFACE_LATENCY_COMBINE)
+  ) i_ramface_rply_combine (
     .clk_i       (clk_i),
-    .ce_i        (raminf_ce_i),
-    .wrkr_rply_i (vec_raminf_rply),
-    .mstr_rply_o (raminf_rply)
+    .ce_i        (ramface_ce_i),
+    .wrkr_rply_i (vec_ramface_rply),
+    .mstr_rply_o (ramface_rply)
   );
 
 endmodule

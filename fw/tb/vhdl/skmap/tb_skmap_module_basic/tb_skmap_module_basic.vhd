@@ -3,15 +3,15 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 library hdlskel;
-use hdlskel.basic_pkg.all;
-use hdlskel.vec_pkg.all;
+use hdlskel.skhd_basic_pkg.all;
+use hdlskel.skhd_vec_pkg.all;
 
-use hdlskel.ramface_pkg.all;
-use hdlskel.ramface_sim_pkg.all;
-use hdlskel.skmap_pkg.all;
+use hdlskel.skhd_ramface_pkg.all;
+use hdlskel.skhd_ramface_sim_pkg.all;
+use hdlskel.skhd_skmap_pkg.all;
 
-use hdlskel.ramface_regs_rw_ipkg;
-use hdlskel.skmap_module_ipkg;
+use hdlskel.skhd_ramface_regs_rw_ipkg;
+use hdlskel.skhd_skmap_module_ipkg;
 
 entity tb_skmap_module_basic is
   generic(
@@ -31,7 +31,7 @@ architecture sim of tb_skmap_module_basic is
  constant BASE_ADDR       : natural := 16#1000#;
  constant RAMFACE_ADDR_W  : natural := 16;
  constant RAMFACE_WREN_W  : natural := RAMFACE_DATA_W/8;
- constant RAMFACE_LATENCY : natural := skmap_module_ipkg.get_RAMFACE_LATENCY(RAMFACE_DATA_W => RAMFACE_DATA_W);
+ constant RAMFACE_LATENCY : natural := skhd_skmap_module_ipkg.get_RAMFACE_LATENCY(RAMFACE_DATA_W => RAMFACE_DATA_W);
 
  constant  REGS_K_INT      : integer_vector := (16#C01#, 16#C02#, 16#C03#);
  constant  REGS_VAR_LEN    : natural := 3;
@@ -102,7 +102,7 @@ begin
   end process;
 
 
-  i_skmap_module : entity hdlskel.skmap_module
+  i_skmap_module : entity hdlskel.skhd_skmap_module
   generic map (
     SKMAP_ID           => SKMAP_ID,
     SKMAP_VERSION      => SKMAP_VERSION,

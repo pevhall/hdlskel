@@ -6,7 +6,7 @@
 #   2. verilate tb_recipe_top (the module with the plain signal ports for
 #      verilator's c++ api) together with the c++ skmap driver
 #      (sw/lib/cpp/skmap, like the skmap app in sw/app/skmap),
-#   3. run tb_main.cpp: it drives the raminf bus through a
+#   3. run tb_main.cpp: it drives the ramface bus through a
 #      hdlskel::regio::Regio backend, implements the loopback memories and
 #      the wt trigger flag replay of the python test and replays its asserts
 #      through the c++ driver.
@@ -29,7 +29,7 @@ PYTHONPATH="$ROOT/pip/skmap/src" python3 "$ROOT/pip/skmap/src/generate_sv.py" "$
 
 # --- 2. verilate, build, run -------------------------------------------------
 LIB_SV=$ROOT/fw/lib/sv
-LIB_RAMINF=$ROOT/fw/lib/sv/raminf
+LIB_RAMFACE=$ROOT/fw/lib/sv/ramface
 LIB_SKMAP=$ROOT/fw/lib/sv/skmap
 
 # the c++ skmap driver (compiled into the simulation, the same sources the
@@ -74,19 +74,19 @@ VERILATOR_ARGS="
   -GMEM_RO_LATENCY=1
   -GSKMAP_BYTE_ALIGN=4
   -GREGS_WT_INIT=15
-  $LIB_SV/pkg/basic_pkg.sv
-  $LIB_RAMINF/raminf_pkg.sv
-  $LIB_SKMAP/skmap_pkg.sv
-  $LIB_SV/delay_const.sv
-  $LIB_SV/reduce_tree_bitwise.sv
-  $LIB_SV/reduce_tree_num.sv
-  $LIB_SV/mux_sel_1hot.sv
-  $LIB_RAMINF/raminf_rqst_local_decode.sv
-  $LIB_RAMINF/raminf_map_local.sv
-  $LIB_RAMINF/raminf_regs_k.sv
-  $LIB_RAMINF/raminf_regs_rw.sv
-  $LIB_RAMINF/raminf_rply_combine.sv
-  $LIB_SKMAP/skmap_unit.sv
+  $LIB_SV/pkg/sksv_basic_pkg.sv
+  $LIB_RAMFACE/sksv_ramface_pkg.sv
+  $LIB_SKMAP/sksv_skmap_pkg.sv
+  $LIB_SV/sksv_delay_fixed.sv
+  $LIB_SV/sksv_reduce_bitwise_tree.sv
+  $LIB_SV/sksv_reduce_num_tree.sv
+  $LIB_SV/sksv_mux_1hot.sv
+  $LIB_RAMFACE/sksv_ramface_rqst_local_decode.sv
+  $LIB_RAMFACE/sksv_ramface_map_local.sv
+  $LIB_RAMFACE/sksv_ramface_regs_k.sv
+  $LIB_RAMFACE/sksv_ramface_regs_rw.sv
+  $LIB_RAMFACE/sksv_ramface_rply_combine.sv
+  $LIB_SKMAP/sksv_skmap_module.sv
   $GEN_SV
   $TOP.sv
   tb_main.cpp

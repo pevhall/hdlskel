@@ -9,8 +9,8 @@
 
 library hdlskel;
 
-use hdlskel.skmap_module_ipkg.SKMAP_SIZE_RESERVED_DEFAULT;
-use hdlskel.skmap_recipe_functions_pkg.all;
+use hdlskel.skhd_skmap_module_ipkg.SKMAP_SIZE_RESERVED_DEFAULT;
+use hdlskel.skhd_skmap_recipe_functions_pkg.all;
 
 package test_skmap_tree_module_ipkg is
 
@@ -28,15 +28,15 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 library hdlskel;
-use hdlskel.basic_pkg.all;
-use hdlskel.vec_pkg.all;
+use hdlskel.skhd_basic_pkg.all;
+use hdlskel.skhd_vec_pkg.all;
 
-use hdlskel.ramface_pkg.all;
-use hdlskel.skmap_pkg.all;
-use hdlskel.skmap_map_acc_pkg.all;
-use hdlskel.skmap_recipe_functions_pkg.all;
+use hdlskel.skhd_ramface_pkg.all;
+use hdlskel.skhd_skmap_pkg.all;
+use hdlskel.skhd_skmap_map_acc_pkg.all;
+use hdlskel.skhd_skmap_recipe_functions_pkg.all;
 
-use hdlskel.skmap_module_ipkg;
+use hdlskel.skhd_skmap_module_ipkg;
 
 use work.test_skmap_tree_module_ipkg;
 
@@ -51,7 +51,7 @@ entity test_skmap_tree_module is
     RAMFACE_ADDR_W  : natural;
     RAMFACE_DATA_W  : natural;
     RAMFACE_WREN_W  : natural := RAMFACE_DATA_W/8;
-    RAMFACE_LATENCY : natural := skmap_module_ipkg.get_RAMFACE_LATENCY;
+    RAMFACE_LATENCY : natural := skhd_skmap_module_ipkg.get_RAMFACE_LATENCY;
 
     TREE_DEPTH : natural; --! Tree depth
     TREE_WIDTH : natural --! Tree width
@@ -103,7 +103,7 @@ architecture rtl of test_skmap_tree_module is
   end function;
   constant REGS_K_INT : integer_vector := get_REGS_K_INT;
 
-  constant HEAD_AND_K_LEN : natural := skmap_module_ipkg.head_and_k_len(
+  constant HEAD_AND_K_LEN : natural := skhd_skmap_module_ipkg.head_and_k_len(
     SKMAP_BYTE_ALIGN => SKMAP_BYTE_ALIGN,
     RAMFACE_DATA_W => RAMFACE_DATA_W,
     SKMAP_KIDS => SKMAP_KIDS,
@@ -135,7 +135,7 @@ begin
 
 
 
-  i_skmap_module : entity hdlskel.skmap_module
+  i_skmap_module : entity hdlskel.skhd_skmap_module
   generic map (
     SKMAP_ID           => "TBTrMod",
     SKMAP_VERSION      => 1,
