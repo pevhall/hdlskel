@@ -5,7 +5,7 @@ from typing import Union
 
 from .code_generator_parse_resolvable import ResolvableFunctionOperation, ResolvableT, ResolvableFunctionBuiltIn, BultiInOperation
 from .code_generator_parse_resolvable import contains_float_value
-from .code_generator_parse_recipe import ValueTypeUnresolved, parse_recipe_file, RecipeIpkg, RecipeK, RecipeVar, RecipeReg, RecipeMem
+from .code_generator_parse_recipe import ValueTypeUnresolved, parse_recipe_file, RecipeIpkg, RecipeK, RecipeVar, RecipeReg, RecipeMem, RecipeDerived
 from .basic_types import Acc, Ass, ValueKind, ValueType, SKMAP_VER_STR, SKMAP_VER_MAJOR, SKMAP_VER_MINOR, SKMAP_VER_PATCH
 from . import code_generator_sw_common as common
 
@@ -50,6 +50,10 @@ def to_cpp_source(node: ResolvableT) -> str:
     if isinstance(node, RecipeIpkg):
         return f'{node.name}()'
     if isinstance(node, RecipeK):
+        return f'{node.name}()'
+    if isinstance(node, RecipeDerived):
+        # a derived constant is an instance method, its value is computed
+        # from the (instance) values of the constants it uses
         return f'{node.name}()'
     if isinstance(node, ResolvableFunctionOperation):
         if node.op.is_unary:
@@ -177,9 +181,10 @@ def value_user_ret_type_str_cpp(reg : RecipeReg, wr : bool = False, ignore_vec :
     return rt
 
 def _value_references_k(node : ResolvableT) -> bool:
-    """True if a resolvable tree reads a k register somewhere (a leaf with a
-    name that is a RecipeK, not an ipkg constant)."""
-    if isinstance(node, RecipeK):
+    """True if a resolvable tree reads an instance value somewhere (a leaf
+    that is a k register or a derived constant, both can not be read by a
+    static method, only an ipkg constant is a class value)."""
+    if isinstance(node, RecipeK) or isinstance(node, RecipeDerived):
         return True
     if isinstance(node, ResolvableFunctionOperation):
         return _value_references_k(node.lhs) or (node.rhs is not None and _value_references_k(node.rhs))
@@ -195,7 +200,7 @@ def all_ipkg_value_parameters_str(ipkgv : RecipeIpkg) -> str:
     else:
         t_str = 'int'
         assert not _value_references_k(ipkgv.value), \
-            f'ipkg constant {ipkgv.name} references k register {ipkgv.value}, the static ipkg method could not read the instance value of a k register'
+            f'ipkg constant {ipkgv.name} references a k register or a derived constant ({ipkgv.value}), the static ipkg method could not read an instance value'
         value = to_cpp_source(ipkgv.value)
 
     # the ipkg constants are static (a value owned by the class, not by the
@@ -205,6 +210,23 @@ def all_ipkg_value_parameters_str(ipkgv : RecipeIpkg) -> str:
     s = ''
     s += f'    static {t_str} {ipkgv.name}() {{ return {value}; }}\n'
     return s
+
+def all_derived_value_functions_str(dv : RecipeDerived) -> str:
+    """The c++ read-only function of a `derived` constant.
+
+    A derived constant looks like a `k` constant, a read-only const method
+    of the module, its value is computed from the values of the constants it
+    uses (ipkg, k, other derived constants), so it is a method of the
+    instance (a k value is only known after the module was read)."""
+    value = to_cpp_source(dv.value)
+    if dv.v_type.is_float:
+        t_str = 'float_t'
+    else:
+        t_str = 'int'
+        if contains_float_value(dv.value):
+            # the value is declared as an int, the expression is truncated
+            value = f'static_cast<int>({value})'
+    return f'    {t_str} {dv.name}() const {{ return {value}; }} // {dv.desc}\n'
 
 def all_reg_value_functions_str_not_flag(reg : RecipeReg) -> str:
     assert reg.t.width is not None
@@ -481,6 +503,9 @@ public:
 
         for kv in recipe.k:
             hpp_f.write(all_reg_value_functions_str(kv))
+
+        for dv in recipe.derived:
+            hpp_f.write(all_derived_value_functions_str(dv))
 
         for varv in recipe.var:
             hpp_f.write(all_reg_value_functions_str(varv))

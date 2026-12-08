@@ -3,7 +3,7 @@
 //    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 //    * Using HDLSkel SkMap v1.1.3
 //    * For recipe_test_bench_module TBRecip v1
-//    * Checksum 0x8097
+//    * Checksum 0x4EA8
 //-------------------------------------------------------------------------------
 
 #include "hdlskel/skmap/autogen_test/recipe_test_bench_module.hpp"
@@ -40,8 +40,8 @@ void RecipeTestBenchModule::init_reg_map_k() {
     push_back_flag(m_k_FLAGSK_flags, m_k_FLAGK2);
     m_k_FLAGSK = make_reg_flags_k("FLAGSK", 2, m_k_FLAGSK_flags, "K Flags");
     add_reg_k(m_k_FLAGSK);
-    m_k_TEST = make_reg_k("TEST", make_ValueType(ValueKind::sint_, INT_11()), "RW value width");
-    add_reg_k(m_k_TEST);
+    m_k_TEST_S11 = make_reg_k("TEST_S11", make_ValueType(ValueKind::sint_, INT_11()), "RW value width");
+    add_reg_k(m_k_TEST_S11);
 }
 
 void RecipeTestBenchModule::init_reg_map_var() {
@@ -70,7 +70,7 @@ void RecipeTestBenchModule::init_reg_map_var() {
     add_reg_var(m_var_ctrl_flags);
     m_var_regs_ro = make_reg_vec("regs_ro", Acc::ro, make_ValueType(ValueKind::sint_, RO_VAL_W(), RO_LEN()), "RO registers", Ass::debug, std::nullopt, std::nullopt, VType::s);
     add_reg_var(m_var_regs_ro);
-    m_var_regs_rw = make_reg_vec("regs_rw", Acc::rw, make_ValueType(ValueKind::sint_, RW_VAL_W(), RW_LEN()), "RW registers", Ass::none, ValueCheck{VCheckFnF{[this](float_t v) { return ((v >= (-1 * INT_2())) && (v <= 100)); }}, "((v >= (-1 * 2)) && (v <= 100))", VType::f}, ValueConvert{[this](float_t v) { return (10 - (v * 10)); }, [this](sint_t v) { return (static_cast<float_t>(((v * -1) + 10)) / 10); }, "(10 - (v * 10))", "(((v * -1) + 10) / 10)", VType::f}, VType::f);
+    m_var_regs_rw = make_reg_vec("regs_rw", Acc::rw, make_ValueType(ValueKind::sint_, RW_VAL_W(), RW_LEN()), "RW registers", Ass::none, ValueCheck{VCheckFnF{[this](float_t v) { return ((v >= N_INT2()) && (v <= 100)); }}, "((v >= -2) && (v <= 100))", VType::f}, ValueConvert{[this](float_t v) { return (10 - (v * 10)); }, [this](sint_t v) { return (static_cast<float_t>(((v * -1) + 10)) / 10); }, "(10 - (v * 10))", "(((v * -1) + 10) / 10)", VType::f}, VType::f);
     add_reg_var(m_var_regs_rw);
     m_var_temp = make_reg("temp", Acc::rw, make_ValueType(ValueKind::sint_, 16), "Temp, float scale", Ass::none, ValueCheck{VCheckFnF{[this](float_t v) { return ((v >= -1000.0) && (v <= recipe_functions::ceil((10.1 * MEM_RW_LEN())))); }}, "((v >= -1000.0) && (v <= $ceil((10.1 * MEM_RW_LEN))))", VType::f}, ValueConvert{[this](float_t v) { return (v * RO_VAL_W()); }, [this](sint_t v) { return (static_cast<float_t>(v) / RO_VAL_W()); }, "(v * RO_VAL_W)", "(v / RO_VAL_W)", VType::f}, VType::f);
     add_reg_var(m_var_temp);
@@ -104,6 +104,6 @@ void RecipeTestBenchModule::init_last() {
     m_mem_mem_rw = external_mem_at(0);
     m_mem_mem_rw->details("mem_rw", make_ValueType(ValueKind::uint_, MEM_RW_VAL_W(), MEM_RW_LEN()), Acc::rw, "RW Memory");
     m_mem_mem_ro = external_mem_at(1);
-    m_mem_mem_ro->details("mem_ro", make_ValueType(ValueKind::uint_, 8, (recipe_functions::cdiv(MEM_RO_WIDTH(), 8) * static_cast<int>(std::pow(2, MEM_RO_ADDR_W())))), Acc::ro, "RO Memory");
+    m_mem_mem_ro->details("mem_ro", make_ValueType(ValueKind::uint_, 8, MEM_RO_DEPTH()), Acc::ro, "RO Memory");
 }
 }

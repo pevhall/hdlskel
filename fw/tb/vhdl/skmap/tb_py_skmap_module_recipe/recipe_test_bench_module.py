@@ -3,7 +3,7 @@
 #    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 #    * Using HDLSkel SkMap v1.1.3
 #    * For recipe_test_bench_module TBRecip v1
-#    * Checksum 0x8097
+#    * Checksum 0x4EA8
 #-------------------------------------------------------------------------------
 
 import skmap
@@ -26,7 +26,7 @@ class RecipeTestBenchModule(skmap.Module):
 
     @classmethod
     def checksum(cls) -> int:
-        return 0x8097
+        return 0x4EA8
 
 
     @classmethod
@@ -189,14 +189,34 @@ class RecipeTestBenchModule(skmap.Module):
     # FLAGSK:End
     # ------------------
 
-    #TEST: RW value width
+    #TEST_S11: RW value width
     @property
-    def TEST_inst(self) -> skmap.Reg:
-        return self._k_TEST
+    def TEST_S11_inst(self) -> skmap.Reg:
+        return self._k_TEST_S11
 
     @property
-    def TEST(self) -> int:
-        return self._k_TEST.read_sint_cached()
+    def TEST_S11(self) -> int:
+        return self._k_TEST_S11.read_sint_cached()
+
+    #MEM_RO_DEPTH: 
+    @property
+    def MEM_RO_DEPTH(self) -> int:
+        return (skmap.recipe_functions.cdiv(self.MEM_RO_WIDTH, 8) * (2 ** self.MEM_RO_ADDR_W))
+
+    #N_INT2: 
+    @property
+    def N_INT2(self) -> int:
+        return (-1 * self.INT_2)
+
+    #MAX_TEST: 
+    @property
+    def MAX_TEST(self) -> int:
+        return skmap.recipe_functions.max(self.MEM_RO_DEPTH, self.MEM_RW_LEN)
+
+    #FLOAT_TEST: 
+    @property
+    def FLOAT_TEST(self) -> float:
+        return (skmap.recipe_functions.float(self.MAX_TEST) / 1024)
 
     #bit_bool_rc: Flag single
     @property
@@ -722,8 +742,8 @@ class RecipeTestBenchModule(skmap.Module):
         self._k_FLAGSK = skmap.RegFlagsK(self, name="FLAGSK", width=2, flags=flags, desc="K Flags")
         self._add_reg_k(self._k_FLAGSK)
 
-        self._k_TEST = skmap.RegK(self, name="TEST", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.INT_11), desc="RW value width")
-        self._add_reg_k(self._k_TEST)
+        self._k_TEST_S11 = skmap.RegK(self, name="TEST_S11", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.INT_11), desc="RW value width")
+        self._add_reg_k(self._k_TEST_S11)
 
     def _init_reg_map_var(self):
         self._var_bit_bool_rc = skmap.Reg(self, name="bit_bool_rc", value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=1), acc=skmap.Acc.rc, desc="Flag single")
@@ -757,7 +777,7 @@ class RecipeTestBenchModule(skmap.Module):
         self._var_regs_ro = skmap.RegVec(self, name="regs_ro", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RO_VAL_W, vec_len=self.RO_LEN), ass=skmap.Ass.debug, acc=skmap.Acc.ro, desc="RO registers")
         self._add_reg_var(self._var_regs_ro)
 
-        self._var_regs_rw = skmap.RegVec(self, name="regs_rw", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RW_VAL_W, vec_len=self.RW_LEN), acc=skmap.Acc.rw, desc="RW registers", v_check=skmap.ValueCheck(lambda v: ((v >= (-1 * self.INT_2)) and (v <= 100)), "((v >= (-1 * 2)) && (v <= 100))", skmap.VType.f), v_convert=skmap.ValueConvert(lambda v: (10 - (v * 10)), lambda v: (((v * -1) + 10) / 10), "(10 - (v * 10))", "(((v * -1) + 10) / 10)", skmap.VType.f), v_type=skmap.VType.f)
+        self._var_regs_rw = skmap.RegVec(self, name="regs_rw", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.RW_VAL_W, vec_len=self.RW_LEN), acc=skmap.Acc.rw, desc="RW registers", v_check=skmap.ValueCheck(lambda v: ((v >= self.N_INT2) and (v <= 100)), "((v >= -2) && (v <= 100))", skmap.VType.f), v_convert=skmap.ValueConvert(lambda v: (10 - (v * 10)), lambda v: (((v * -1) + 10) / 10), "(10 - (v * 10))", "(((v * -1) + 10) / 10)", skmap.VType.f), v_type=skmap.VType.f)
         self._add_reg_var(self._var_regs_rw)
 
         self._var_temp = skmap.Reg(self, name="temp", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=16), acc=skmap.Acc.rw, desc="Temp, float scale", v_check=skmap.ValueCheck(lambda v: ((v >= -1000.0) and (v <= skmap.recipe_functions.ceil((10.1 * self.MEM_RW_LEN)))), "((v >= -1000.0) && (v <= $ceil((10.1 * MEM_RW_LEN))))", skmap.VType.f), v_convert=skmap.ValueConvert(lambda v: (v * self.RO_VAL_W), lambda v: (v / self.RO_VAL_W), "(v * RO_VAL_W)", "(v / RO_VAL_W)", skmap.VType.f), v_type=skmap.VType.f)
@@ -790,6 +810,6 @@ class RecipeTestBenchModule(skmap.Module):
         self._mem_mem_rw = self.external_mem_at(0)
         self._mem_mem_rw.details(name="mem_rw", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=self.MEM_RW_VAL_W, vec_len=self.MEM_RW_LEN), acc=skmap.Acc.rw, desc="RW Memory")
         self._mem_mem_ro = self.external_mem_at(1)
-        self._mem_mem_ro.details(name="mem_ro", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8, vec_len=(skmap.recipe_functions.cdiv(self.MEM_RO_WIDTH, 8) * (2 ** self.MEM_RO_ADDR_W))), acc=skmap.Acc.ro, desc="RO Memory")
+        self._mem_mem_ro.details(name="mem_ro", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8, vec_len=self.MEM_RO_DEPTH), acc=skmap.Acc.ro, desc="RO Memory")
 
 skmap.register_Module(RecipeTestBenchModule)

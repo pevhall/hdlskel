@@ -20,8 +20,9 @@ All three options can use the constants of the recipe, the `ipkg` values and
 the `k` registers, as parameters of the expression (only `v` and the recipe
 names are allowed, an ipkg / k name resolves to its value). Numbers are ints
 or floats, eg v_check="{ (v >= -1000.0) && (v <= $ceil(10.1*MEM_RW_LEN)) }",
-the built-in functions $clog2 / $cdiv / $round / $ceil / $floor / $float are
-available, $float converts an int into a float.
+the built-in functions $clog2 / $cdiv / $round / $ceil / $floor / $float /
+$max / $min are available, $float converts an int into a float, $max / $min
+return the larger / smaller of their 2 arguments.
 """
 
 import copy
@@ -101,6 +102,8 @@ class BuiltInFunctionEnum(Enum):
     ceil  = auto()
     floor = auto()
     float = auto()
+    max   = auto()
+    min   = auto()
 
 @dataclass
 class BuiltInFunction():
@@ -115,10 +118,14 @@ function_round = BuiltInFunction(BuiltInFunctionEnum.round,'round', 1)
 function_ceil  = BuiltInFunction(BuiltInFunctionEnum.ceil ,'ceil' , 1)
 function_floor = BuiltInFunction(BuiltInFunctionEnum.floor,'floor', 1)
 function_float = BuiltInFunction(BuiltInFunctionEnum.float,'float', 1)
+# $max / $min: the larger / smaller of the two values (2 parameters)
+function_max   = BuiltInFunction(BuiltInFunctionEnum.max  ,'max'  , 2)
+function_min   = BuiltInFunction(BuiltInFunctionEnum.min  ,'min'  , 2)
 
 _BUILTIN_FUNCTIONS = {'clog2': function_clog2, 'cdiv': function_cdiv,
                       'round': function_round, 'ceil' : function_ceil,
-                      'floor': function_floor, 'float': function_float}
+                      'floor': function_floor, 'float': function_float,
+                      'max'  : function_max,   'min'  : function_min}
 
 class ResolvableValueParam():
     """Leaf for a named parameter of a resolvable expression.
@@ -564,6 +571,10 @@ def resolvable_to_int(node : ResolvableT) -> Union[int, float]:
                 return math.floor(args[0])
             case BuiltInFunctionEnum.float:
                 return float(args[0])
+            case BuiltInFunctionEnum.max:
+                return max(args[0], args[1])
+            case BuiltInFunctionEnum.min:
+                return min(args[0], args[1])
         raise ValueError(f'Cannot evaluate built-in {node.func.name}')
     if isinstance(node, ResolvableFunctionOperation):
         lhs = resolvable_to_int(node.lhs)

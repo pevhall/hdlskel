@@ -47,6 +47,7 @@ from typing import Optional, Union
 from .basic_types import Acc, ValueKind, SKMAP_VER_STR
 from .code_generator_parse_recipe import (
     parse_recipe_file, Recipe, RecipeK, RecipeVar, RecipeFlag, FwInitMode,
+    RecipeDerived, derived_is_hdl_constant,
 )
 from .code_generator_parse_resolvable import (
     ResolvableT, ResolvableFunctionOperation, ResolvableFunctionBuiltIn,
@@ -91,9 +92,15 @@ def to_sv_source(node : ResolvableT) -> str:
         match node.func.name:
             case 'clog2': return f'$clog2({args[0]})'
             case 'cdiv' : return f'sksv_basic_pkg::ceil_div({args[0]}, {args[1]})'
+            case 'max'  : return f'sksv_basic_pkg::max({args[0]}, {args[1]})'
+            case 'min'  : return f'sksv_basic_pkg::min({args[0]}, {args[1]})'
             case _:
                 raise _unsupported(f'the ${node.func.name} built-in (float built-ins have no meaning in the firmware map geometry)')
         assert False
+    if isinstance(node, RecipeDerived):
+        assert derived_is_hdl_constant(node), \
+            f'the derived constant {node.name} does not have an integer value, it can only be used on the software side (a float value has no meaning in the firmware)'
+        return node.name
     if hasattr(node, 'name'):   # RecipeK / RecipeIpkg leaf
         return node.name
     raise TypeError(f'Cannot render {node!r} {type(node)=} to system verilog source')
@@ -398,6 +405,9 @@ module {recipe.fw_module}
             params.append(f'{head}  parameter int {iv.name} = {v}')
         for kk in ks:
             params.append(_k_param_decl(kk))
+        # the derived constants of the recipe are not parameters: they are
+        # localparams in the module body (below), a firmware instance can not
+        # override their values
         for vv in vars:
             if vv.init_name is not None:
                 params.append(_var_init_param_decl(vv))
@@ -457,8 +467,28 @@ module {recipe.fw_module}
             last = ii == len(port_lines)-1
             f.w(f'  {code}{"" if last else ","} //! {desc}')
 
-        f.w(f''');
+        f.w(');')
+        # the derived constants are internal localparams of the module, not
+        # parameters: a firmware instance can not override their values (the
+        # section is written only when the recipe has derived constants)
+        if any(derived_is_hdl_constant(dv) for dv in recipe.derived):
+            f.w('''
+  // -------------------------------------------------------------------------
+  // derived constants of the recipe: values computed from the ipkg constants
+  // and the k parameters above. They are localparams, not parameters: a
+  // firmware instance can not override them (the port list above may still
+  // use them, elaboration resolves the module declarations first). A derived
+  // constant with a float value is software side only, it has no meaning in
+  // the firmware (see derived_is_hdl_constant), it is not emitted
+  // -------------------------------------------------------------------------''')
+        for dv in recipe.derived:
+            if not derived_is_hdl_constant(dv):
+                continue
+            if dv.desc != '':
+                f.w(f'  // {dv.desc}')
+            f.w(f'  localparam int {dv.name} = {to_sv_source(dv.value)};')
 
+        f.w(f'''
   // -------------------------------------------------------------------------
   // skmap head (fixed by the recipe)
   // -------------------------------------------------------------------------

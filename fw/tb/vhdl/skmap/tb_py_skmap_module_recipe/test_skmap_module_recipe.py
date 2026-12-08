@@ -151,6 +151,16 @@ async def test_skmap_module_test_acc_types(dut):
     # integer, both only work the signed way of skmap_map_acc_k
     assert module.reg_u32_read_cached() == 1,  'fw_init = 1 in a 32 bit register'
     assert module.reg_s16_read_cached() == -5, 'fw_init = -5 in a signed register'
+    # a signed k register with an equation width (t = "s{INT_11}"), the value
+    # travels the signed map_acc way (the testbench generic is -100)
+    assert module.TEST_S11 == -100
+    # the derived constants of the recipe, a read-only property whose value
+    # is computed from the (read) values of the constants it uses; the
+    # firmware has the same values as its internal generics / parameters
+    assert module.N_INT2       == -2
+    assert module.MEM_RO_DEPTH == (int(dut.MEM_RO_WIDTH.value) + 7) // 8 * 2**int(dut.MEM_RO_ADDR_W.value)
+    assert module.MAX_TEST     == max(module.MEM_RO_DEPTH, module.MEM_RW_LEN)
+    assert module.FLOAT_TEST   == module.MAX_TEST / 1024
     print(f'{await module.regs_rw_read()=}')
     if 1:
         RW_LEN   = module.regs_rw_inst.value_type.vec_len 

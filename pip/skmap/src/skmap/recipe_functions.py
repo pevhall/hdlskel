@@ -1,6 +1,8 @@
 import math
 
 _float = float    # the built-in, kept under a name the float() below does not shadow
+_max   = max      # the built-in, kept under a name the max() below does not shadow
+_min   = min      # the built-in, kept under a name the min() below does not shadow
 
 def cdiv(n, d):
     return - (n // -d)
@@ -44,3 +46,21 @@ def float(value):
     named to_float, `float` is a keyword there.
     """
     return _float(value)
+
+def max(a, b):
+    """The larger of the two values (recipe `$max`).
+
+    $max(MEM_RO_DEPTH, MEM_RW_LEN) picks the larger of two constants, the
+    c++ runtime function is recipe_functions::max, the vhdl runtime function
+    is skmap_recipe_max.
+    """
+    return _max(a, b)
+
+def min(a, b):
+    """The smaller of the two values (recipe `$min`).
+
+    $min(MEM_RO_DEPTH, MEM_RW_LEN) picks the smaller of two constants, the
+    c++ runtime function is recipe_functions::min, the vhdl runtime function
+    is skmap_recipe_min.
+    """
+    return _min(a, b)

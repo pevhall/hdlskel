@@ -69,6 +69,8 @@ k = [
   {name = "RW_MULT", t = "u8", desc = "RW multiple"},
 ]
 
+derived = [ {name = "BUF_W", value = "{$max(RO_LEN, INT_2)}"} ]
+
 var = [
   {name = "ctrl_flags", t = "b", acc = "rw", desc = "control flags", flags = [
      {name = "ctrl_enable", bit = 0,  desc = "enable"},
@@ -116,6 +118,38 @@ module is read. They can be used by the `{...}` expressions of the rest of the
 recipe.
 
 This section will consume LUTs.
+
+### Derived constants `derived`
+Constants defined from other recipe constants: an expression of `ipkg`
+values, `k` registers and the `derived` constants declared before it. On the
+software side a derived constant looks like a `k` constant: a read-only
+property (Python) / a read-only function (C++) whose value is computed from
+the values of the constants it uses (so it is a value of the module instance,
+not of the class like an `ipkg` constant). In the firmware it is an internal
+constant of the generated module (a constant of the VHDL entity, a
+SystemVerilog `localparam`), never a generic / parameter: a firmware instance
+can not override its value. It can be used in the `var` / `mem` sections
+everywhere a constant is accepted, e.g. `t = "[{BUF_W}]u8"`. In VHDL it can
+not enter a port width (the entity constants are declared after the port
+list), the VHDL generator raises an error when one is used there; in
+SystemVerilog the ports can use the localparams.
+
+`v_type` is the type of the value (`"u"`/`"s"` int, the default, or `"f"`
+float). A derived constant with a float value is a software side constant
+only — a float has no meaning in the firmware map geometry, using one in a
+width fails generation. The declaration order is the dependency order: a
+derived constant may only use names declared before it.
+
+```
+derived = [
+  { name = "MEM_DEPTH",  value = "{$cdiv(MEM_WIDTH,8)*2**MEM_ADDR_W}" },
+  { name = "MAX_TEST",   value = "{$max(MEM_DEPTH,RW_LEN)}" },
+  { name = "FLOAT_TEST", v_type = "f", value = "{$float(MAX_TEST)/1024}" },
+]
+```
+
+This section does not consume any firmware resources by itself (only the
+`var` / `mem` entries that use the constants do).
 
 ### Variables `var`
 Variable registers, contain all the values that can change at run time. They
@@ -193,8 +227,8 @@ through `vec_len` on the flag.
 ### Expressions `{...}`
 `{...}` is the recipe expression language (constants, `k` registers, `+ - * /`,
 comparisons and the built-ins `$cdiv`, `$clog2`, `$round`, `$ceil`, `$floor`,
-`$float`); it is evaluated once and rendered into Python, C++, VHDL and
-SystemVerilog, so an equation exists in exactly one place.
+`$float`, `$max`, `$min`); it is evaluated once and rendered into Python, C++,
+VHDL and SystemVerilog, so an equation exists in exactly one place.
 
 ## Using the generated code
 

@@ -60,9 +60,10 @@ static std::shared_ptr<autogen::RecipeTestBenchModule> make_module(const std::st
 
 // The recipe checks that RW_MULT (printed as its value 2) divides the value.
 static const std::string RW_LEN_CHECK = "((v % 2) == 0)";
-// regs_rw: v_type 'f' and v_check "{ (v >= (-1*INT_2)) && (v <= 100) }", with
-// the recipe v_convert_wr "{10-v*10}" (raw = 10 - user * 10)
-static const std::string REGS_RW_CHECK = "((v >= (-1 * 2)) && (v <= 100))";
+// regs_rw: v_type 'f' and v_check "{ (v >= N_INT2) && (v <= 100) }", N_INT2 is
+// a derived constant ({-1*INT_2}), printed as its value -2, with the recipe
+// v_convert_wr "{10-v*10}" (raw = 10 - user * 10)
+static const std::string REGS_RW_CHECK = "((v >= -2) && (v <= 100))";
 
 static void test_v_check_scalar(autogen::RecipeTestBenchModule & m) {
     // RW_LEN is a constant register (a k reg) of the recipe with a v_check,

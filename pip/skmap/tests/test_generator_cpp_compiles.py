@@ -53,6 +53,14 @@ k = [
   ]},
 ]
 
+derived = [
+  # derived constants: from ipkg, from a k register, from another derived
+  # constant and a float one (the float one is software side only)
+  {name = "D_MIN", value = "{$min(LEN, 2)}" },
+  {name = "D_K",   value = "{$max(D_MIN, K_LEN)}", desc = "max of a derived and a k" },
+  {name = "D_F",   v_type = "f", value = "{$float(D_K)/2}" },
+]
+
 var = [
   # kinds and accesses, no value option
   {name = "bool_rc",   t = "b1",    acc = "rc", desc = "one bool"},

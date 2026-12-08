@@ -3,7 +3,7 @@
 //    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 //    * Using HDLSkel SkMap v1.1.3
 //    * For recipe_test_bench_module TBRecip v1
-//    * Checksum 0x8097
+//    * Checksum 0x4EA8
 //-------------------------------------------------------------------------------
 #pragma once
 #include "hdlskel/skmap/basic_types.hpp"
@@ -27,7 +27,7 @@ public:
         return id;
     };
     constexpr static version_t   class_version   = 1;
-    constexpr static checksum_t  class_checksum  = 0x8097;
+    constexpr static checksum_t  class_checksum  = 0x4EA8;
 
     std::string        name()     const override { return RecipeTestBenchModule::class_name(); }
     id_t        id()       const override { return RecipeTestBenchModule::class_id(); }
@@ -85,9 +85,13 @@ public:
     bool FLAGK2() const { return m_k_FLAGK2->read_bool_cached(); }
     // FLAGSK:End
     // ------------------
-    //TEST: RW value width
-    std::shared_ptr<Reg> TEST_inst() const { return m_k_TEST; }
-    sint_t TEST() const { return m_k_TEST->read_sint_cached(); }
+    //TEST_S11: RW value width
+    std::shared_ptr<Reg> TEST_S11_inst() const { return m_k_TEST_S11; }
+    sint_t TEST_S11() const { return m_k_TEST_S11->read_sint_cached(); }
+    int MEM_RO_DEPTH() const { return (recipe_functions::cdiv(MEM_RO_WIDTH(), 8) * static_cast<int>(std::pow(2, MEM_RO_ADDR_W()))); } // 
+    int N_INT2() const { return (-1 * INT_2()); } // 
+    int MAX_TEST() const { return recipe_functions::max(MEM_RO_DEPTH(), MEM_RW_LEN()); } // 
+    float_t FLOAT_TEST() const { return (static_cast<float_t>(recipe_functions::to_float(MAX_TEST())) / 1024); } // 
     //bit_bool_rc: Flag single
     std::shared_ptr<Reg> bit_bool_rc_inst() const { return m_var_bit_bool_rc; }
     bool bit_bool_rc_read_cached() const { return m_var_bit_bool_rc->read_bool_cached(); }
@@ -279,7 +283,7 @@ private:
     std::shared_ptr<RFlag> m_k_FLAGK1;
     std::shared_ptr<RFlag> m_k_FLAGK2;
     std::shared_ptr<RegFlags> m_k_FLAGSK;
-    std::shared_ptr<Reg> m_k_TEST;
+    std::shared_ptr<Reg> m_k_TEST_S11;
     std::shared_ptr<Reg> m_var_bit_bool_rc;
     std::shared_ptr<Reg> m_var_bit_bool_rw;
     std::shared_ptr<Reg> m_var_bit_bool_wt;

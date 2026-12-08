@@ -4,7 +4,7 @@ from typing import Union
 
 from .code_generator_parse_resolvable import ResolvableFunctionOperation, ResolvableT, ResolvableFunctionBuiltIn, BultiInOperation
 from .code_generator_parse_resolvable import is_value_param, contains_float_value
-from .code_generator_parse_recipe import ValueTypeUnresolved, parse_recipe_file, RecipeIpkg, RecipeK, RecipeVar, RecipeReg, RecipeMem
+from .code_generator_parse_recipe import ValueTypeUnresolved, parse_recipe_file, RecipeIpkg, RecipeK, RecipeVar, RecipeReg, RecipeMem, RecipeDerived
 # from basic import promote_to_sw_w, ceil_div
 from .basic_types import Acc, Ass, ValueKind, ValueType, SKMAP_VER_STR, SKMAP_VER_MAJOR, SKMAP_VER_MINOR, SKMAP_VER_PATCH
 from . import code_generator_sw_common as common
@@ -82,6 +82,12 @@ def to_python_source(node: ResolvableT, scope : str = 'self') -> str:
         return f'{scope}.{node.name}'
     if isinstance(node, RecipeK):
         assert scope == 'self', f'a k register is an instance value, it can not be read through {scope} ({node.name})'
+        return f'self.{node.name}'
+    if isinstance(node, RecipeDerived):
+        # a derived constant is computed from the (instance) values of the
+        # constants it uses (a k register is only known after the module was
+        # read), it is an instance property, not a class constant
+        assert scope == 'self', f'a derived constant reads instance values, it can not be read through {scope} ({node.name})'
         return f'self.{node.name}'
     if is_value_param(node):
         # the v of a v_check / v_convert_wr / v_convert_rd
@@ -220,6 +226,28 @@ def all_ipkg_value_parameters_str(ipkgv : RecipeIpkg) -> str:
     s = ''
     s += f'    @skmap.classproperty\n'
     s += f'    def {ipkgv.name}(cls) -> {t_str}:\n'
+    s += f'        return {value}\n\n'
+    return s
+
+def all_derived_value_functions_str(dv : RecipeDerived) -> str:
+    """The python read-only property of a `derived` constant.
+
+    A derived constant looks like a `k` constant, a read-only property of the
+    module, its value is computed from the values of the constants it uses
+    (ipkg, k, other derived constants), so it is a property of the instance
+    (a k value is only known after the module was read)."""
+    value = to_python_source(dv.value)
+    if dv.v_type.is_float:
+        t_str = 'float'
+    else:
+        t_str = 'int'
+        if contains_float_value(dv.value):
+            # the value is declared as an int, the expression is rounded
+            value = f'int({value})'
+    s = ''
+    s += f'    #{dv.name}: {dv.desc}\n'
+    s += f'    @property\n'
+    s += f'    def {dv.name}(self) -> {t_str}:\n'
     s += f'        return {value}\n\n'
     return s
 
@@ -576,6 +604,9 @@ class {recipe.sw_module}(skmap.Module):
 
         for kv in recipe.k:
             py_f.write(all_reg_value_functions_str(kv))
+
+        for dv in recipe.derived:
+            py_f.write(all_derived_value_functions_str(dv))
 
         for varv in recipe.var:
             py_f.write(all_reg_value_functions_str(varv))

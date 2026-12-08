@@ -47,7 +47,7 @@ generics = {
     "FLAGK2"           : "true",
     # a signed k register (t = "s{INT_11}"), the width travels as the recipe
     # constant INT_11, a negative value exercises the signed map_acc way
-    "TEST"             : -100,
+    "TEST_S11"          : -100,
     "SKMAP_BYTE_ALIGN" : 4,
     "BIT_BOOL_RW_INIT" : "'1'",
     "REGS_WT_INIT"     : 15,

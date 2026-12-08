@@ -100,7 +100,11 @@ build/, nvc/, sw/build/   build output, gitignored
 ## 3. The flow, end to end
 
 1. **Recipe** — a `.toml` file describes one module: `ipkg` constants, `k`
-   (hardware-constant registers), `var` (variable registers, with `acc`, `flags`,
+   (hardware-constant registers), `derived` (constants computed from `ipkg` /
+   `k` / earlier `derived` values, read-only software properties, internal
+   firmware constants — vhdl entity constants / sv localparams, never
+   generics: not overridable by an instance, and a vhdl port width can not
+   use them), `var` (variable registers, with `acc`, `flags`,
    `ass`, `v_check` / `v_convert_wr` / `v_convert_rd` / `v_type` / `fw_init`),
    `mem` (external memories), and `SKMAP_ID` / version.
    Reference recipe: `fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml`
@@ -151,7 +155,7 @@ use the cached values).
 
 **Python, C++ and VHDL must behave identically.** The recipe expression
 language (`{...}` equations and the `$cdiv` / `$clog2` / `$round` / `$ceil` /
-`$floor` / `$float` built-ins), the recipe checksum, the module head layout, the
+`$floor` / `$float` / `$max` / `$min` built-ins), the recipe checksum, the module head layout, the
 `sint` sign-extension rules and the `v_check` / `v_convert_*` semantics all have
 three implementations:
 `pip/skmap/src/skmap/recipe_functions.py` ↔

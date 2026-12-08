@@ -19,6 +19,7 @@ from .code_generator_parse_resolvable import (
     VType, value_kind_to_v_type, parse_resolvable_v_check,
     parse_resolvable_v_convert_wr, parse_resolvable_v_convert_rd,
     resolvable_to_int, resolvable_print_source,
+    ResolvableFunctionOperation, ResolvableFunctionBuiltIn, contains_float_value,
 )
 
 dict_char_to_value_kind = {}
@@ -182,6 +183,81 @@ class RecipeK:
     @property
     def is_int(self):
         return self.t.kind.is_int
+
+class RecipeDerived:
+    """A `derived` recipe constant, a value defined from other recipe
+    constants.
+
+    A derived constant is a number, an expression of `ipkg` constants, `k`
+    registers and other (declared before it) derived constants, eg
+
+    ```
+    derived = [
+      { name = "MEM_RO_DEPTH", value = "{$cdiv(MEM_RO_WIDTH,8)*2**MEM_RO_ADDR_W}" },
+      { name = "MAX_TEST",     value = "{$max(MEM_RO_DEPTH,MEM_RW_LEN)}" },
+      { name = "FLOAT_TEST", v_type = "f", value = "{$float(MAX_TEST)/1024}" },
+    ]
+    ```
+
+    On the software side it looks like a `k` constant, a read-only property
+    (python) / a read-only function (c++) of the module, the value is
+    computed from the (runtime) values of the constants it uses, so it is an
+    instance level constant, not a class level one (a `k` register value is
+    only known after the module was read).
+
+    In the firmware it is an internal constant of the generated module (a
+    localparam in system verilog, a constant of the entity declarative part
+    in vhdl), never a parameter / generic: a firmware instance can not
+    override it. In vhdl the entity constants are declared after the port
+    list, so there a derived constant can not enter a port width (var
+    widths, mem fw_depth / fw_width), the vhdl generator raises an error
+    when one is used there. A derived constant with a float value
+    (`v_type = "f"`) is a software side constant only, it has no meaning in
+    the firmware map geometry.
+
+    `v_type` is the type of the value ('u' / 's' unsigned / signed int, 'f'
+    float), a derived constant without `v_type` is a signed int.
+    """
+    def __init__(self, d : dict, name_to_k : NameToKT):
+        self.name : str = d['name']
+        self.desc : str = d.get('desc', '')
+        self.v_type = VType.from_str(d['v_type']) if 'v_type' in d else VType.s
+        value = d['value']
+        if isinstance(value, str) and value.startswith('{{') and value.endswith('}}'):
+            # {{...}} is accepted too, the whole value is one expression
+            value = value[1:-1]
+        self.value = parse_unresolved_word(value, name_to_k)
+
+    def __repr__(self) -> str:
+        return f'{self.name}'
+
+def resolvable_collect_derived(node, out : set) -> None:
+    """Add every RecipeDerived leaf the resolvable expression `node` uses to
+    `out` (recursive, the generators use it to know which derived constants
+    an expression needs)."""
+    if isinstance(node, RecipeDerived):
+        out.add(node)
+        return
+    if isinstance(node, ResolvableFunctionOperation):
+        resolvable_collect_derived(node.lhs, out)
+        if node.rhs is not None:
+            resolvable_collect_derived(node.rhs, out)
+    elif isinstance(node, ResolvableFunctionBuiltIn):
+        for p in node.params:
+            resolvable_collect_derived(p, out)
+
+def derived_is_hdl_constant(dv : 'RecipeDerived') -> bool:
+    """True if a derived constant can be a constant of the generated firmware
+    module, its value has to be an integer expression of integers (a float
+    value, direct or through another derived constant, is software side
+    only)."""
+    if dv.v_type.is_float:
+        return False
+    if contains_float_value(dv.value):
+        return False
+    used : set[RecipeDerived] = set()
+    resolvable_collect_derived(dv.value, used)
+    return all(derived_is_hdl_constant(u) for u in used)
 
 class ValueTypeUnresolved:
     def __init__(self, kind : ValueKind, width : ResolvableT, vec_len : Union[None, int, RecipeK]):
@@ -533,6 +609,7 @@ class Recipe:
         self.version   : int = d['version']
         self.ipkg : list[RecipeIpkg] = []
         self.k    : list[RecipeK]    = []
+        self.derived : list[RecipeDerived] = []
         self.var  : list[RecipeVar]  = []
         self.name_to_k : NameToKT = {}
         # every name of the recipe (ipkg, k, var and mem), they have to be
@@ -585,6 +662,18 @@ class Recipe:
             self.k.append(kv)
             self.name_to_k[kv.name] = kv
 
+        # the derived constants come after the `k` registers (they can use
+        # them) and before the `var` registers (they can use the derived
+        # constants), a derived constant can use the derived constants
+        # declared before it (the declaration order is the dependency order,
+        # a cycle is impossible)
+        if 'derived' in d:
+            for ddv in d['derived']:
+                dv = RecipeDerived(ddv, self.name_to_k)
+                self._check_unique_name(dv.name, 'derived')
+                self.derived.append(dv)
+                self.name_to_k[dv.name] = dv
+
         for dvv in d['var']:
             varv = RecipeVar(dvv, self.name_to_k)
             self._check_unique_name(varv.name, 'var')
@@ -600,8 +689,8 @@ class Recipe:
         self._checksum = self._caculate_checksum()
 
     def _check_unique_name(self, name : str, kind : str):
-        """Every name of the recipe (ipkg, k, var and mem) has to be unique, a
-        duplicate is an error and not a silent overwrite."""
+        """Every name of the recipe (ipkg, k, derived, var and mem) has to be
+        unique, a duplicate is an error and not a silent overwrite."""
         if name in self._names:
             raise ValueError(f'recipe has a duplicate name {name!r} (in {kind}), '
                              f'the ipkg, k, var and mem names have to be unique')
@@ -648,9 +737,10 @@ class Recipe:
         checksum mismatch).
 
         Hashed: the skmap version, the module id and version, the names of the
-        ipkg / `k` constants (and the type of their value), and for every
-        register the name, the access type, the value kind, width and vector
-        length, the assert level, the value options (`v_type`, `v_check`,
+        ipkg / `k` constants (and the type of their value), the names and
+        value types of the derived constants, and for every register the
+        name, the access type, the value kind, width and vector length, the
+        assert level, the value options (`v_type`, `v_check`,
         `v_convert_wr` / `v_convert_rd`) and the flags.
 
         Not hashed: the *value* of the ipkg / `k` constants (a constant value
@@ -671,6 +761,12 @@ class Recipe:
         for r in self.ipkg:
             md5_update(m, r.name)
             md5_update(m, type(r.value))
+        # the names and value types of the derived constants (not their
+        # value, the value of a constant is not hashed, the names it uses are
+        # hashed with the expressions that use them)
+        for r in self.derived:
+            md5_update(m, r.name)
+            md5_update(m, r.v_type)
         for r in self.k:
             self._checksum_update_reg(m, r)
         for r in self.var:

@@ -26,6 +26,7 @@
 // Including the generated module registers it with the ModuleFactory
 #include "hdlskel/skmap/autogen_test/recipe_test_bench_module.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <iostream>
@@ -382,6 +383,14 @@ int main(int argc, char** argv, char** envp) {
     check(m->MEM_RO_ADDR_W() == 3,       "k MEM_RO_ADDR_W == 3");
     check(m->FLAGK1() == false,          "k flag FLAGK1 is 0");
     check(m->FLAGK2() == true,           "k flag FLAGK2 is 1");
+
+    // --- the derived constants of the recipe, a read-only function whose
+    // value is computed from the (read) values of the constants it uses
+    // (the values match the -G options above: MEM_RO_WIDTH 32, ADDR_W 3) ---
+    check(m->N_INT2() == -2,                            "derived N_INT2 == -2");
+    check(m->MEM_RO_DEPTH() == 32 / 8 * (1 << 3),       "derived MEM_RO_DEPTH == 32");
+    check(m->MAX_TEST() == std::max(m->MEM_RO_DEPTH(), (int)MEM_RW_LEN), "derived MAX_TEST == max(MEM_RO_DEPTH, MEM_RW_LEN)");
+    check(m->FLOAT_TEST() == m->MAX_TEST() / 1024.0f,   "derived FLOAT_TEST == MAX_TEST / 1024");
 
     // --- the fw_init values of the recipe (python asserts) ---
     check(m->regs_wt_read_cached() == REGS_WT_INIT, "regs_wt boots with REGS_WT_INIT = 15");

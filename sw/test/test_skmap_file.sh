@@ -111,7 +111,7 @@ check_has "external mem rows"           "Mem size:"                 "$TMP/recipe
 # value (the recipe is not needed to print a module): min / max of the register
 # value are replaced by the v_check of the value of the module user, the value
 # column shows the values of the module user (the raw s12 is 10 - user * 10)
-check_has_f "v_check of regs_rw shown"  "((v >= (-1 * 2)) && (v <= 100)) [ 100, -2, 4 ]" "$TMP/recipe.txt"
+check_has_f "v_check of regs_rw shown"  "((v >= -2) && (v <= 100)) [ 100, -2, 4 ]" "$TMP/recipe.txt"
 # temp has a v_convert_wr, the map shows the value of the module user (a float),
 # not the raw value of the register
 check_has_f "v_convert_wr prints the user value" "((v >= -1000.0) && (v <= \$ceil((10.1 * 32)))) -4.25" "$TMP/recipe.txt"

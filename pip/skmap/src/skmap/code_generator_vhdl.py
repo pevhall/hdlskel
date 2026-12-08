@@ -4,7 +4,7 @@ from typing import Literal, Optional, Union
 from enum import Enum, auto
 
 from .code_generator_parse_resolvable import ResolvableFunctionOperation, ResolvableT, ResolvableFunctionBuiltIn, BultiInOperation, resolvable_to_int
-from .code_generator_parse_recipe import parse_recipe_file, RecipeK, RecipeVar, RecipeReg, ValueTypeT, RecipeIpkg, FwInitMode, RecipeFlag
+from .code_generator_parse_recipe import parse_recipe_file, RecipeK, RecipeVar, RecipeReg, ValueTypeT, RecipeIpkg, FwInitMode, RecipeFlag, RecipeDerived, derived_is_hdl_constant, resolvable_collect_derived
 from .basic import promote_to_sw_w, ceil_div
 from .basic_types import Acc, Ass, ValueKind, ValueType, SKMAP_VER_STR
 
@@ -439,6 +439,10 @@ def to_vhdl_source(node: ResolvableT) -> str:
         return f'{node.name}'
     if isinstance(node, RecipeK):
         return f'{node.name}'
+    if isinstance(node, RecipeDerived):
+        assert derived_is_hdl_constant(node), \
+            f'the derived constant {node.name} does not have an integer value, it can only be used on the software side (a float value has no meaning in the firmware)'
+        return f'{node.name}'
     if isinstance(node, ResolvableFunctionOperation):
         return f'({to_vhdl_source(node.lhs)} {op_to_vhdl_source(node.op)} {to_vhdl_source(node.rhs)})'
     if isinstance(node, ResolvableFunctionBuiltIn):
@@ -599,8 +603,36 @@ def regs_len_str(regs : Union[list[RecipeVarFw],list[RecipeKFw]], name : str, k 
     return s;
 
 
+def _derived_used_by(*nodes) -> set:
+    out = set()
+    for n in nodes:
+        if n is not None:
+            resolvable_collect_derived(n, out)
+    return out
+
+def check_derived_not_port_visible(recipe) -> None:
+    """A derived constant is an internal constant of the generated module: in
+    vhdl a constant of the entity declarative part, declared after the port
+    list (vhdl declares the ports before the entity constants, a port width
+    can not see them). Raise a clear error instead of generating a module
+    that does not compile."""
+    def names_str(names : set) -> str:
+        return ', '.join(sorted(dv.name for dv in names))
+    for varv in recipe.var:
+        names = _derived_used_by(varv.t.width, varv.t.vec_len)
+        if varv.flags is not None:
+            for f in varv.flags:
+                names |= _derived_used_by(f.bit, f.vec_len)
+        if len(names) > 0:
+            raise ValueError(f"derived constant(s) {names_str(names)} used by var '{varv.name}' can not enter a vhdl port: derived constants are internal to the module, they are declared after its port list, use an ipkg constant or a k register for a port width")
+    for memv in recipe.mem:
+        names = _derived_used_by(memv.fw_depth, memv.fw_width)
+        if len(names) > 0:
+            raise ValueError(f"derived constant(s) {names_str(names)} used by mem '{memv.name}' can not enter a vhdl port: the memory request / reply ports use fw_depth and fw_width, derived constants are declared after the module port list, use an ipkg constant or a k register there")
+
 def generate_vhdl_module(recipe_file : Path, vhdl_file : Path, ports_use_basic_types : bool = False):
     recipe = parse_recipe_file(recipe_file)
+    check_derived_not_port_visible(recipe)
 
     # the ports of the generated module use the plain std_logic[_vector] view
     # of every value instead of the typed one (unsigned / signed / vec types);
@@ -734,6 +766,15 @@ entity {recipe.fw_module} is
         recipe_var_fw : list[RecipeVarFw] = []
         for varv in recipe.var:
             recipe_var_fw.append(RecipeVarFw(varv, use_basic_port_types=port_types=='flat'))
+
+        # the derived constants are not generics: they are internal constants
+        # of the entity (written after the port list, see end entity below),
+        # a firmware instance can not override their values. Derived
+        # constants with a float value are software side only, they have no
+        # meaning in the firmware (see derived_is_hdl_constant). Only the
+        # ones with a float value are skipped, the check that none of them
+        # enters a port width is check_derived_not_port_visible.
+        recipe_derived_fw = [dv for dv in recipe.derived if derived_is_hdl_constant(dv)]
 
         for varv in recipe_var_fw:
             if varv.fw_init.mode.uses_fw_k:   # the value comes from a generic
@@ -881,7 +922,19 @@ entity {recipe.fw_module} is
             if ii != len(recipe.mem)-1: vhdl_f.write(";")
 
         vhdl_f.write(f"""
-  );
+  );""")
+        if len(recipe_derived_fw) > 0:
+            # internal constants of the entity (vhdl declares them after the
+            # port list, they are visible in the architecture below), not
+            # generics: the firmware instance can not override their values.
+            vhdl_f.write("""
+
+  -- the derived constants of the recipe, computed from the generics and the
+  -- ipkg constants above, internal to the module: a firmware instance can
+  -- not override them""")
+            for dv in recipe_derived_fw:
+                vhdl_f.write(f'\n  constant {dv.name} : integer := ({to_vhdl_source(dv.value)});')
+        vhdl_f.write(f"""
 end entity;
 
 architecture rtl of {recipe.fw_module} is

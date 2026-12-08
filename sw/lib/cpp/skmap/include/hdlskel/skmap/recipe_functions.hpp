@@ -65,4 +65,19 @@ inline float_t to_float(double value) {
     return static_cast<float_t>(value);
 }
 
+// the larger of the two values (recipe `$max`, mirrors max() of
+// recipe_functions.py). A template so an int and a float_t argument mix
+// works (the result type is the type the comparison produces).
+template<typename T, typename U>
+inline auto max(T a, U b) -> decltype(a > b ? a : b) {
+    return (a > b) ? a : b;
+}
+
+// the smaller of the two values (recipe `$min`, mirrors min() of
+// recipe_functions.py)
+template<typename T, typename U>
+inline auto min(T a, U b) -> decltype(a < b ? a : b) {
+    return (a < b) ? a : b;
+}
+
 }
