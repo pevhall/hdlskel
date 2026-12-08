@@ -45,36 +45,36 @@ class RecipeTestBenchModule(skmap.Module):
     def skmap_ver_str(cls) -> str:
         return "v1.1.3"
 
-    @property
-    def INT_1(self) -> int:
+    @skmap.classproperty
+    def INT_1(cls) -> int:
         return 1
 
-    @property
-    def INT_2(self) -> int:
+    @skmap.classproperty
+    def INT_2(cls) -> int:
         return 2
 
-    @property
-    def INT_16(self) -> int:
-        return (self.INT_2 * 8)
+    @skmap.classproperty
+    def INT_16(cls) -> int:
+        return (cls.INT_2 * 8)
 
-    @property
-    def INT_11(self) -> int:
+    @skmap.classproperty
+    def INT_11(cls) -> int:
         return 11
 
-    @property
-    def INT_33(self) -> int:
-        return (self.INT_11 * 3)
+    @skmap.classproperty
+    def INT_33(cls) -> int:
+        return (cls.INT_11 * 3)
 
-    @property
-    def INT_TEST(self) -> int:
-        return skmap.recipe_functions.clog2((self.INT_11 + skmap.recipe_functions.cdiv(((1 + (self.INT_11 * 3)) - 2), self.INT_2)))
+    @skmap.classproperty
+    def INT_TEST(cls) -> int:
+        return skmap.recipe_functions.clog2((cls.INT_11 + skmap.recipe_functions.cdiv(((1 + (cls.INT_11 * 3)) - 2), cls.INT_2)))
 
-    @property
-    def STR_TESTING(self) -> str:
+    @skmap.classproperty
+    def STR_TESTING(cls) -> str:
         return "TESTING"
 
-    @property
-    def RW_MULT(self) -> int:
+    @skmap.classproperty
+    def RW_MULT(cls) -> int:
         return 2
 
     #RO_LEN: RO length

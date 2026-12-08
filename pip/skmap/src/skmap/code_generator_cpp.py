@@ -176,6 +176,17 @@ def value_user_ret_type_str_cpp(reg : RecipeReg, wr : bool = False, ignore_vec :
             rt = f'const {rt} &'
     return rt
 
+def _value_references_k(node : ResolvableT) -> bool:
+    """True if a resolvable tree reads a k register somewhere (a leaf with a
+    name that is a RecipeK, not an ipkg constant)."""
+    if isinstance(node, RecipeK):
+        return True
+    if isinstance(node, ResolvableFunctionOperation):
+        return _value_references_k(node.lhs) or (node.rhs is not None and _value_references_k(node.rhs))
+    if isinstance(node, ResolvableFunctionBuiltIn):
+        return any(_value_references_k(p) for p in node.params)
+    return False
+
 def all_ipkg_value_parameters_str(ipkgv : RecipeIpkg) -> str:
     if isinstance(ipkgv.value, str):
         # plain-string leaf (char vector ipkg)
@@ -183,10 +194,16 @@ def all_ipkg_value_parameters_str(ipkgv : RecipeIpkg) -> str:
         value = f'"{ipkgv.value}"'
     else:
         t_str = 'int'
+        assert not _value_references_k(ipkgv.value), \
+            f'ipkg constant {ipkgv.name} references k register {ipkgv.value}, the static ipkg method could not read the instance value of a k register'
         value = to_cpp_source(ipkgv.value)
 
+    # the ipkg constants are static (a value owned by the class, not by the
+    # instance), the value expression reads the other ipkg constants by name,
+    # which finds the static method of the class (an object call obj.NAME()
+    # works for a static method as well)
     s = ''
-    s += f'    {t_str} {ipkgv.name}() const {{ return {value}; }}\n'
+    s += f'    static {t_str} {ipkgv.name}() {{ return {value}; }}\n'
     return s
 
 def all_reg_value_functions_str_not_flag(reg : RecipeReg) -> str:

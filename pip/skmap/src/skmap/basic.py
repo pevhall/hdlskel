@@ -56,3 +56,13 @@ def to_rich_str(s : str, color : Optional[str]=None):
     if color is not None:
         s = f'[{color}]{s}[/{color}]'
     return s
+
+#decorator for ipkg -> static class constants
+class classproperty:
+    def __init__(self, func):
+        self.fget = func
+
+    def __get__(self, instance, owner=None):
+        if owner is None:
+            owner = type(instance)
+        return self.fget(owner)

@@ -60,8 +60,15 @@ def op_to_py_source(op : BultiInOperation) -> str:
         BultiInOperation.lnot: "not",
         }[op]
 
-def to_python_source(node: ResolvableT) -> str:
-    """Render a ResolvableT tree back out as a Python source-code expression string."""
+def to_python_source(node: ResolvableT, scope : str = 'self') -> str:
+    """Render a ResolvableT tree back out as a Python source-code expression string.
+
+    `scope` is the object a recipe ipkg / k leaf is read through, `self` in a
+    register / v_check expression (an instance method) and `cls` in the getter
+    of an ipkg constant (a @classproperty, see all_ipkg_value_parameters_str). A
+    `self.NAME` also reads an ipkg @classproperty (its descriptor handles the
+    instance access), but the cls getter has no self, it reads the other ipkg
+    constants through cls."""
     # if isinstance(node, bool):
     #     return str(int(node))
     if isinstance(node, int):
@@ -72,8 +79,9 @@ def to_python_source(node: ResolvableT) -> str:
     # if isinstance(node, str):   # plain-string leaf (e.g. name_to_k[name] = name)
     #     return f'"{node}"'
     if isinstance(node, RecipeIpkg):
-        return f'self.{node.name}'
+        return f'{scope}.{node.name}'
     if isinstance(node, RecipeK):
+        assert scope == 'self', f'a k register is an instance value, it can not be read through {scope} ({node.name})'
         return f'self.{node.name}'
     if is_value_param(node):
         # the v of a v_check / v_convert_wr / v_convert_rd
@@ -81,14 +89,14 @@ def to_python_source(node: ResolvableT) -> str:
     if isinstance(node, ResolvableFunctionOperation):
         if node.op.is_unary:
             # 'not' / '!' take one operand, the parser keeps rhs as None
-            return f'({op_to_py_source(node.op)} {to_python_source(node.lhs)})'
+            return f'({op_to_py_source(node.op)} {to_python_source(node.lhs, scope)})'
         if node.op == BultiInOperation.div and contains_float_value(node):
             # The recipe `/` is a integer division, in a float expression (the v
             # of a v_convert_wr / v_convert_rd / v_check with v_type 'f') it has to be a float one.
-            return f'({to_python_source(node.lhs)} / {to_python_source(node.rhs)})'
-        return f'({to_python_source(node.lhs)} {op_to_py_source(node.op)} {to_python_source(node.rhs)})'
+            return f'({to_python_source(node.lhs, scope)} / {to_python_source(node.rhs, scope)})'
+        return f'({to_python_source(node.lhs, scope)} {op_to_py_source(node.op)} {to_python_source(node.rhs, scope)})'
     if isinstance(node, ResolvableFunctionBuiltIn):
-        args = ', '.join(to_python_source(p) for p in node.params)
+        args = ', '.join(to_python_source(p, scope) for p in node.params)
         return f'skmap.recipe_functions.{node.func.name}({args})'
     if hasattr(node, 'name'):  # RecipeK / RecipeIpkg leaf
         return node.name #type:ignore
@@ -121,6 +129,12 @@ def value_type_str(value_type : Union[ValueType, ValueTypeUnresolved]):
 def value_ret_type_str(t : Union[ValueType, ValueTypeUnresolved]):
     if t.kind == ValueKind.char:
         return 'str'
+    if t.kind == ValueKind.flag and t.elem_w is not None:
+        if t.elem_w == 1:
+            rt = 'bool'
+        else:
+            rt = 'int'
+        return rt
     match t.kind:
         case ValueKind.uint:
             rt = 'int'
@@ -198,11 +212,14 @@ def all_ipkg_value_parameters_str(ipkgv : RecipeIpkg) -> str:
     if ipkgv.t.kind == ValueKind.char:
         value = py_str(value)
     else:
-        value = to_python_source(value)
+        # the ipkg constant is a @classproperty (a value owned by the class,
+        # not by an instance), the getter has no self, it reads the other ipkg
+        # constants through cls
+        value = to_python_source(value, scope='cls')
 
     s = ''
-    s += f'    @property\n'
-    s += f'    def {ipkgv.name}(self) -> {t_str}:\n'
+    s += f'    @skmap.classproperty\n'
+    s += f'    def {ipkgv.name}(cls) -> {t_str}:\n'
     s += f'        return {value}\n\n'
     return s
 

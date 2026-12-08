@@ -2,6 +2,7 @@ from . import regio
 from . import head
 from . import reg
 from . import module
+from . import basic
 from . import basic_types
 from . import external_mem
 from . import reg_map_table
@@ -39,6 +40,10 @@ ExternalMem = external_mem.ExternalMem
 make_module     = module.make_module
 register_Module = module.register_Module
 print_table_reg_list = reg_map_table.print_table_reg_list
+
+# the @skmap.classproperty decorator of the ipkg constants in a generated module
+# (a value owned by the class, not by an instance, see skmap.basic)
+classproperty = basic.classproperty
 
 generate_py_module   = code_generator_py.generate_py_module
 generate_vhdl_module = code_generator_vhdl.generate_vhdl_module

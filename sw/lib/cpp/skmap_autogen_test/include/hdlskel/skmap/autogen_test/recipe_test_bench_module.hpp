@@ -40,14 +40,14 @@ public:
     std::string skmap_ver_str() const override { return "v1.1.3"; }
 
     static bool registered;
-    int INT_1() const { return 1; }
-    int INT_2() const { return 2; }
-    int INT_16() const { return (INT_2() * 8); }
-    int INT_11() const { return 11; }
-    int INT_33() const { return (INT_11() * 3); }
-    int INT_TEST() const { return recipe_functions::clog2((INT_11() + recipe_functions::cdiv(((1 + (INT_11() * 3)) - 2), INT_2()))); }
-    std::string STR_TESTING() const { return "TESTING"; }
-    int RW_MULT() const { return 2; }
+    static int INT_1() { return 1; }
+    static int INT_2() { return 2; }
+    static int INT_16() { return (INT_2() * 8); }
+    static int INT_11() { return 11; }
+    static int INT_33() { return (INT_11() * 3); }
+    static int INT_TEST() { return recipe_functions::clog2((INT_11() + recipe_functions::cdiv(((1 + (INT_11() * 3)) - 2), INT_2()))); }
+    static std::string STR_TESTING() { return "TESTING"; }
+    static int RW_MULT() { return 2; }
     //RO_LEN: RO length
     std::shared_ptr<Reg> RO_LEN_inst() const { return m_k_RO_LEN; }
     uint_t RO_LEN() const { return m_k_RO_LEN->read_uint_cached(); }
