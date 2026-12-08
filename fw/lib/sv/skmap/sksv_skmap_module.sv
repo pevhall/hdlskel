@@ -25,7 +25,8 @@
 //   SKMAP_ID (string)               -> SKMAP_ID (64 bit image, first char at
 //                                      the least significant byte, i.e. the
 //                                      ordered sksv_skmap_pkg.to_slv(string) result)
-//   SKMAP_KIDS (integer_vector)     -> SKMAP_KIDS_LEN + SKMAP_KIDS_FLAT
+//   SKMAP_KIDS (integer_vector)     -> SKMAP_KIDS_LEN + SKMAP_KIDS (int array,
+//                                      one address per kid)
 //   REGS_K_INT (integer_vector)     -> REGS_K_LEN + REGS_K_FLAT
 //   SKMAP_VEC_EXTERNAL_MEM          -> EXT_MEM_LEN + one flat parameter per
 //     (record vector)                  record field: EXT_MEM_DEPTH_FLAT,
@@ -50,7 +51,9 @@ module sksv_skmap_module
 
   // constant register image (skmap register bank)
   parameter int unsigned SKMAP_KIDS_LEN         = 0,
-  parameter logic [SKMAP_KIDS_LEN*32==0 ? 31 : SKMAP_KIDS_LEN*32-1:0] SKMAP_KIDS_FLAT = '0,
+  // the kid base addresses, one integer per kid (the replica of the vhdl
+  // integer_vector generic); min size 1: system verilog arrays cannot be empty
+  parameter int          SKMAP_KIDS[max(1,SKMAP_KIDS_LEN)] = '{default:0},
   parameter int unsigned REGS_K_LEN             = 0,
   parameter logic [REGS_K_LEN*32==0 ? 31 : REGS_K_LEN*32-1:0]     REGS_K_FLAT     = '0,
 
@@ -223,7 +226,7 @@ module sksv_skmap_module
 
   // -------------------------------------------------------------------------
   // RAMFACE_K_REGS_INT := to_vec_int(SKMAP_HEAD) & SKMAP_KIDS & SKMAP_SUB
-  //                       & REGS_K_INT   (integer_vector -> flat, word 0 at lsb)
+  //                       & REGS_K_INT   (integer array -> flat, word 0 at lsb)
   // -------------------------------------------------------------------------
   localparam int unsigned K_IMG_WORDS = RAMFACE_K_SKMAP_LEN;
   localparam int unsigned K_IMG_W     = K_IMG_WORDS * REGS_DATA_W;
@@ -238,7 +241,7 @@ module sksv_skmap_module
     off = sksv_skmap_pkg::SKMAP_HEAD_LEN;
     // kids
     for (int w = 0; w < int'(SKMAP_KIDS_LEN); w++)
-      r[(off+w)*REGS_DATA_W +: REGS_DATA_W] = SKMAP_KIDS_FLAT[w*REGS_DATA_W +: REGS_DATA_W];
+      r[(off+w)*REGS_DATA_W +: REGS_DATA_W] = 32'(SKMAP_KIDS[w]);
     off += SKMAP_KIDS_LEN;
     // sub: byte align word (only when byte_align > 1), then 3 words per
     // external memory, then the head pad (zeros, already 0)

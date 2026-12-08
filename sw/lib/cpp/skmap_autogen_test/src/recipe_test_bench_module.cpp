@@ -3,7 +3,7 @@
 //    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 //    * Using HDLSkel SkMap v1.1.3
 //    * For recipe_test_bench_module TBRecip v1
-//    * Checksum 0x6821
+//    * Checksum 0x8097
 //-------------------------------------------------------------------------------
 
 #include "hdlskel/skmap/autogen_test/recipe_test_bench_module.hpp"
@@ -40,6 +40,8 @@ void RecipeTestBenchModule::init_reg_map_k() {
     push_back_flag(m_k_FLAGSK_flags, m_k_FLAGK2);
     m_k_FLAGSK = make_reg_flags_k("FLAGSK", 2, m_k_FLAGSK_flags, "K Flags");
     add_reg_k(m_k_FLAGSK);
+    m_k_TEST = make_reg_k("TEST", make_ValueType(ValueKind::sint_, INT_11()), "RW value width");
+    add_reg_k(m_k_TEST);
 }
 
 void RecipeTestBenchModule::init_reg_map_var() {

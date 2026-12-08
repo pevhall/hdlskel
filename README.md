@@ -203,6 +203,9 @@ Generate everything from a recipe:
 ```bash
 python3 pip/skmap/src/check_recipe.py  recipe.toml                              # parse + check only
 python3 pip/skmap/src/generate_vhdl.py recipe.toml recipe.vhd   # the firmware entity
+                                                # (--ports-use-basic-types: ports as
+                                                #  plain std_logic[_vector], was a
+                                                #  fw_opts recipe option)
 python3 pip/skmap/src/generate_sv.py   recipe.toml recipe.sv    # the SystemVerilog twin
 python3 pip/skmap/src/generate_py.py   recipe.toml recipe.py    # the python driver
 python3 pip/skmap/src/generate_cpp.py  recipe.toml recipe.hpp recipe.cpp

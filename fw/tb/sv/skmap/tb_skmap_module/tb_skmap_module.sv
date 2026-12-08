@@ -137,7 +137,7 @@ module tb_skmap_module
     .SKMAP_CHECKSUM    (0),
     .SKMAP_ID          (SKMAP_ID),
     .SKMAP_KIDS_LEN    (0),
-    .SKMAP_KIDS_FLAT   ('0),
+    .SKMAP_KIDS        ('{default:0}),
     .REGS_K_LEN        (REGS_K_LEN),
     .REGS_K_FLAT       (REGS_K_FLAT),
     .SKMAP_BYTE_ALIGN  (SKMAP_BYTE_ALIGN),

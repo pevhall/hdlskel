@@ -105,10 +105,12 @@ module tb_skmap_tree_top
   endfunction
 
   // kids of the branch module: the vector of the width module addresses
-  // (SKMAP_ADDR_WIDTH of the vhdl top)
-  function automatic logic [TREE_WIDTH*32-1:0] build_branch_kids_flat();
-    logic [TREE_WIDTH*32-1:0] r;
-    for (int ii = 0; ii < int'(TREE_WIDTH); ii++) r[ii*32 +: 32] = 32'(addr_width(ii));
+  // (SKMAP_ADDR_WIDTH of the vhdl top), one int per kid like the
+  // SKMAP_KIDS int array parameter of the generated modules
+  typedef int branch_kids_t[TREE_WIDTH];
+  function automatic branch_kids_t build_branch_kids();
+    branch_kids_t r;
+    for (int ii = 0; ii < int'(TREE_WIDTH); ii++) r[ii] = int'(addr_width(ii));
     return r;
   endfunction
 
@@ -143,7 +145,7 @@ module tb_skmap_tree_top
     test_skmap_tree_module #(
       .BASE_ADDR          (addr_depth(IDX)),
       .SKMAP_KIDS_LEN     (1),
-      .SKMAP_KIDS_FLAT    (32'(addr_depth(IDX+1))),
+      .SKMAP_KIDS         ('{int'(addr_depth(IDX+1))}),
       .SKMAP_BYTE_ALIGN   (SKMAP_BYTE_ALIGN),
       .RAMFACE_ADDR_W      (RAMFACE_ADDR_W),
       .RAMFACE_DATA_W      (RAMFACE_DATA_W),
@@ -181,7 +183,7 @@ module tb_skmap_tree_top
   test_skmap_tree_module #(
     .BASE_ADDR          (addr_depth(BRANCH_IDX)),
     .SKMAP_KIDS_LEN     (TREE_WIDTH),
-    .SKMAP_KIDS_FLAT    (build_branch_kids_flat()),
+    .SKMAP_KIDS         (build_branch_kids()),
     .SKMAP_BYTE_ALIGN   (SKMAP_BYTE_ALIGN),
     .RAMFACE_ADDR_W      (RAMFACE_ADDR_W),
     .RAMFACE_DATA_W      (RAMFACE_DATA_W),
@@ -215,7 +217,7 @@ module tb_skmap_tree_top
     test_skmap_tree_module #(
       .BASE_ADDR          (addr_width(IDX)),
       .SKMAP_KIDS_LEN     (0),
-      .SKMAP_KIDS_FLAT    ('0),
+      .SKMAP_KIDS         ('{default:0}),
       .SKMAP_BYTE_ALIGN   (SKMAP_BYTE_ALIGN),
       .RAMFACE_ADDR_W      (RAMFACE_ADDR_W),
       .RAMFACE_DATA_W      (RAMFACE_DATA_W),

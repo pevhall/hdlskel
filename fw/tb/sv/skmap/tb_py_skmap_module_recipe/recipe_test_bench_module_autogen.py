@@ -3,7 +3,7 @@
 #    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 #    * Using HDLSkel SkMap v1.1.3
 #    * For recipe_test_bench_module TBRecip v1
-#    * Checksum 0x6821
+#    * Checksum 0x8097
 #-------------------------------------------------------------------------------
 
 import skmap
@@ -26,7 +26,7 @@ class RecipeTestBenchModule(skmap.Module):
 
     @classmethod
     def checksum(cls) -> int:
-        return 0x6821
+        return 0x8097
 
 
     @classmethod
@@ -188,6 +188,15 @@ class RecipeTestBenchModule(skmap.Module):
 
     # FLAGSK:End
     # ------------------
+
+    #TEST: RW value width
+    @property
+    def TEST_inst(self) -> skmap.Reg:
+        return self._k_TEST
+
+    @property
+    def TEST(self) -> int:
+        return self._k_TEST.read_sint_cached()
 
     #bit_bool_rc: Flag single
     @property
@@ -712,6 +721,9 @@ class RecipeTestBenchModule(skmap.Module):
         flags = [ self._k_FLAGK1,  self._k_FLAGK2, ]
         self._k_FLAGSK = skmap.RegFlagsK(self, name="FLAGSK", width=2, flags=flags, desc="K Flags")
         self._add_reg_k(self._k_FLAGSK)
+
+        self._k_TEST = skmap.RegK(self, name="TEST", value_type=skmap.ValueType(kind=skmap.ValueKind.sint, width=self.INT_11), desc="RW value width")
+        self._add_reg_k(self._k_TEST)
 
     def _init_reg_map_var(self):
         self._var_bit_bool_rc = skmap.Reg(self, name="bit_bool_rc", value_type=skmap.ValueType(kind=skmap.ValueKind.flag, width=1), acc=skmap.Acc.rc, desc="Flag single")

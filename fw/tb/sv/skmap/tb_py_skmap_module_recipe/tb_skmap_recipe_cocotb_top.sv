@@ -63,6 +63,9 @@ module tb_skmap_recipe_cocotb_top
   parameter int unsigned MEM_RO_LATENCY         = 1,
   parameter bit          FLAGK1                 = 1'b0,
   parameter bit          FLAGK2                 = 1'b1,
+  // a signed k register (t = "s{INT_11}" in the recipe), a negative value
+  // exercises the signed map_acc way, matches the vhdl testbench run.py
+  parameter int          TEST                   = -100,
   // the fw_init generics (the vhdl testbench overrides both with -g, verilator
   // hands a -G value as a 32 bit constant, so the 1 bit ones keep the default
   // of this top, the values the vhdl testbench passes)
@@ -252,6 +255,7 @@ module tb_skmap_recipe_cocotb_top
     .MEM_RO_LATENCY     (MEM_RO_LATENCY),
     .FLAGK1             (FLAGK1),
     .FLAGK2             (FLAGK2),
+    .TEST               (TEST),
     .BIT_BOOL_RW_INIT   (BIT_BOOL_RW_INIT),
     .REGS_WT_INIT       (REGS_WT_INIT)
   ) i_recipe_test_bench_module (

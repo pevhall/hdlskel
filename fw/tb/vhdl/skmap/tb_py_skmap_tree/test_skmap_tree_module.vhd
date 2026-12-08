@@ -133,6 +133,8 @@ architecture rtl of test_skmap_tree_module is
 
 begin
 
+  assert TREE_DEPTH < 2**8 severity FAILURE; -- TREE_DEPTH fits in u8
+  assert TREE_WIDTH < 2**8 severity FAILURE; -- TREE_WIDTH fits in u8
 
 
   i_skmap_module : entity hdlskel.skhd_skmap_module

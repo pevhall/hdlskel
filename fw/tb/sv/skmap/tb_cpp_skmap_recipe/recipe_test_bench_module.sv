@@ -3,7 +3,7 @@
 //    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 //    * Using HDLSkel SkMap v1.1.3
 //    * For recipe_test_bench_module TBRecip v1
-//    * Checksum 6821
+//    * Checksum 8097
 ////////////////////////////////////////////////////////////////////////////////
 //
 // System verilog skmap module (the twin of the vhdl module the skmap vhdl
@@ -32,7 +32,9 @@ module recipe_test_bench_module
   // skmap geometry and ramface bus (the vhdl generics of the generated module)
   parameter int unsigned BASE_ADDR              = 0,
   parameter int unsigned SKMAP_KIDS_LEN         = 0,
-  parameter logic [SKMAP_KIDS_LEN*32==0 ? 31 : SKMAP_KIDS_LEN*32-1:0] SKMAP_KIDS_FLAT = '0,
+  // the kid base addresses, one integer per kid (replica of the vhdl
+  // integer_vector generic, min size 1: sv arrays cannot be empty)
+  parameter int          SKMAP_KIDS[max(1,SKMAP_KIDS_LEN)] = '{default:0},
   parameter int unsigned SKMAP_BYTE_ALIGN       = 1,
   parameter int unsigned RAMFACE_ADDR_W          = 16,
   // no default for the data width, the user of the module gives the width of
@@ -76,6 +78,8 @@ module recipe_test_bench_module
   parameter bit FLAGK1 = 1'b0,
   // FlagK 2
   parameter bit FLAGK2 = 1'b0,
+  //! RW value width
+  parameter int TEST = 0,
   //! bit_bool_rw init value
   parameter logic [1-1:0] BIT_BOOL_RW_INIT = '0,
   //! regs_wt init value
@@ -126,7 +130,7 @@ module recipe_test_bench_module
   // -------------------------------------------------------------------------
   localparam logic [sksv_skmap_pkg::SKMAP_ID_W-1:0] SKMAP_ID       = 64'h0070696365524254;
   localparam int unsigned                      SKMAP_VERSION  = 1;
-  localparam int unsigned                      SKMAP_CHECKSUM = 32'h00006821;
+  localparam int unsigned                      SKMAP_CHECKSUM = 32'h00008097;
 
   // -------------------------------------------------------------------------
   // map geometry functions (replica of the vhdl skhd_skmap_map_acc_pkg byte
@@ -230,7 +234,9 @@ module recipe_test_bench_module
   localparam int unsigned PRIV_K_BI_10 = priv_byte_next(PRIV_K_BI_9, 8, 1, priv_align_k(8)); // after MEM_RO_LATENCY
   localparam int unsigned PRIV_K_START_FLAGSK = priv_byte_start(PRIV_K_BI_10, priv_align_k(2)); // FLAGSK
   localparam int unsigned PRIV_K_BI_11 = priv_byte_next(PRIV_K_BI_10, 2, 1, priv_align_k(2)); // after FLAGSK
-  localparam int unsigned REGS_K_LEN = priv_ceil_div(PRIV_K_BI_11, REGS_DATA_W/8);
+  localparam int unsigned PRIV_K_START_TEST = priv_byte_start(PRIV_K_BI_11, priv_align_k(INT_11)); // TEST
+  localparam int unsigned PRIV_K_BI_12 = priv_byte_next(PRIV_K_BI_11, INT_11, 1, priv_align_k(INT_11)); // after TEST
+  localparam int unsigned REGS_K_LEN = priv_ceil_div(PRIV_K_BI_12, REGS_DATA_W/8);
 
   function automatic logic [2-1:0] priv_build_flags_FLAGSK();
     logic [2-1:0] r;
@@ -259,6 +265,7 @@ module recipe_test_bench_module
     r[PRIV_K_START_MEM_RO_LATENCY*BYTE_BITS +: 8] = 8'(MEM_RO_LATENCY); // MEM_RO_LATENCY
     // FLAGSK: assembled from its flag parameters
     r[PRIV_K_START_FLAGSK*BYTE_BITS +: 2] = priv_build_flags_FLAGSK();
+    r[PRIV_K_START_TEST*BYTE_BITS +: INT_11] = INT_11'(TEST); // TEST
     return r;
   endfunction
   localparam logic [K_IMG_W-1:0] REGS_K_FLAT = priv_build_regs_k_flat();
@@ -365,6 +372,7 @@ module recipe_test_bench_module
   localparam int unsigned ADDR_BYTES_MEM_RO_ADDR_W = ADDR_BYTES_BASE_REGS_K + PRIV_K_START_MEM_RO_ADDR_W;
   localparam int unsigned ADDR_BYTES_MEM_RO_LATENCY = ADDR_BYTES_BASE_REGS_K + PRIV_K_START_MEM_RO_LATENCY;
   localparam int unsigned ADDR_BYTES_FLAGSK = ADDR_BYTES_BASE_REGS_K + PRIV_K_START_FLAGSK;
+  localparam int unsigned ADDR_BYTES_TEST = ADDR_BYTES_BASE_REGS_K + PRIV_K_START_TEST;
   localparam int unsigned ADDR_BYTES_bit_bool_rc = ADDR_BYTES_BASE_REGS_VAR + (PRIV_VAR_START_bit_bool_rc - PRIV_VAR_BI_0);
   localparam int unsigned ADDR_BYTES_bit_bool_rw = ADDR_BYTES_BASE_REGS_VAR + (PRIV_VAR_START_bit_bool_rw - PRIV_VAR_BI_0);
   localparam int unsigned ADDR_BYTES_bit_bool_wt = ADDR_BYTES_BASE_REGS_VAR + (PRIV_VAR_START_bit_bool_wt - PRIV_VAR_BI_0);
@@ -433,6 +441,7 @@ module recipe_test_bench_module
     if (MEM_RO_WIDTH >= (32'h1 << 8)) $fatal(1, "recipe_test_bench_module: k register MEM_RO_WIDTH does not fit in u8");
     if (MEM_RO_ADDR_W >= (32'h1 << 8)) $fatal(1, "recipe_test_bench_module: k register MEM_RO_ADDR_W does not fit in u8");
     if (MEM_RO_LATENCY >= (32'h1 << 8)) $fatal(1, "recipe_test_bench_module: k register MEM_RO_LATENCY does not fit in u8");
+    if (($signed(TEST) > (($signed(32'h1) << (INT_11-1)) - 1)) || ($signed(TEST) < -($signed(32'h1) << (INT_11-1)))) $fatal(1, "recipe_test_bench_module: k register TEST does not fit in s11");
   end
 
   // -------------------------------------------------------------------------
@@ -471,7 +480,7 @@ module recipe_test_bench_module
     .SKMAP_CHECKSUM        (SKMAP_CHECKSUM),
     .SKMAP_ID              (SKMAP_ID),
     .SKMAP_KIDS_LEN        (SKMAP_KIDS_LEN),
-    .SKMAP_KIDS_FLAT       (SKMAP_KIDS_FLAT),
+    .SKMAP_KIDS            (SKMAP_KIDS),
     .REGS_K_LEN            (REGS_K_LEN),
     .REGS_K_FLAT           (REGS_K_FLAT),
     .SKMAP_BYTE_ALIGN      (SKMAP_BYTE_ALIGN),

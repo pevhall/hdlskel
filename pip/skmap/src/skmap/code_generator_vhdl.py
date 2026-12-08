@@ -452,6 +452,15 @@ def to_vhdl_source(node: ResolvableT) -> str:
 def k_var_init_name(kvar_name : str) -> str:
     return kvar_name.upper()+"_INIT"
 
+def to_static_int(node : ResolvableT) -> Optional[int]:
+    """Value of a resolvable expression at recipe parse time (numbers and
+    `ipkg` values), None when it needs a build generic (it references a `k`
+    register, its value is only known when the module is instantiated)."""
+    try:
+        return resolvable_to_int(node)
+    except Exception:
+        return None
+
 def port_name_trig(port_name : str) -> str:
     return port_name[:-2]+"_trigger_o"
 
@@ -590,10 +599,13 @@ def regs_len_str(regs : Union[list[RecipeVarFw],list[RecipeKFw]], name : str, k 
     return s;
 
 
-def generate_vhdl_module(recipe_file : Path, vhdl_file : Path):
+def generate_vhdl_module(recipe_file : Path, vhdl_file : Path, ports_use_basic_types : bool = False):
     recipe = parse_recipe_file(recipe_file)
 
-    if recipe.fw_opts.ports_use_basic_types:
+    # the ports of the generated module use the plain std_logic[_vector] view
+    # of every value instead of the typed one (unsigned / signed / vec types);
+    # a command line option of generate_vhdl.py, not a recipe option
+    if ports_use_basic_types:
         port_types : PortTypes = 'flat'
     else:
         port_types : PortTypes = 'all'
@@ -943,17 +955,22 @@ architecture rtl of {recipe.fw_module} is
             if sngd is None:
                 vhdl_f.write(f"    skmap_map_acc_k(k_vec_int_io=>k_vec_int, byte_idx_io=>byte_idx{val});\n")
             else:
-                if (kv.t.elem_w > 32):
+                # the width of a k register can be an equation of the recipe
+                # constants (t = "s{INT_11}"), vhdl evaluates it through the
+                # constant, only the 32 bit check below needs the number
+                elem_w_str    = to_vhdl_source(kv.t.elem_w)
+                elem_w_static = to_static_int(kv.t.elem_w)
+                if elem_w_static is not None and elem_w_static > 32:
                    raise RuntimeError(f"Currently k must support 32bit integers {kv.t.elem_w=} {kv.t.kind=}")
 
-                if not sngd and kv.t.elem_w == 32:
+                if not sngd and elem_w_static == 32:
                     # a VHDL integer carries the value and the procedure can not
                     # do the negative wrap of `signed_i => FALSE` for a value
                     # that fills the whole register, it refuses `w_i` bigger
                     # than 31 then (see vhdl_map_acc_signed_i_str)
                     sngd = True
                 is_signed_str = 'TRUE' if sngd else 'FALSE'
-                vhdl_f.write(f"    skmap_map_acc_k(k_vec_int_io=>k_vec_int, byte_idx_io=>byte_idx{val}, w_i=>{kv.t.elem_w}, signed_i=>{is_signed_str});\n")
+                vhdl_f.write(f"    skmap_map_acc_k(k_vec_int_io=>k_vec_int, byte_idx_io=>byte_idx{val}, w_i=>{elem_w_str}, signed_i=>{is_signed_str});\n")
                 # name = kv.name
                 # if addr_byte % 4 == 0:
                 #     if addr_byte != 0: vhdl_f.write(f",\n")
@@ -1045,23 +1062,44 @@ architecture rtl of {recipe.fw_module} is
 
 begin
 \n""")
+        # build time (elaboration) checks of the k generics: a value that
+        # does not fit the bit width of its k register stops the build, the
+        # system verilog generator emits the same checks in a final block.
+        # A plain uN / sN k register has the vhdl kind natural / integer
+        # (see RecipeValueType with is_k), the unsigned / signed kinds are
+        # the std_logic_vector view of the non k registers.
         for kv in recipe_k_fw:
-            if kv.t.kind in (ValueKindVhdl.boolean, ValueKindVhdl.boolean_vector, ValueKindVhdl.sl, ValueKindVhdl.slv):
+            if kv.t.kind in (ValueKindVhdl.boolean, ValueKindVhdl.boolean_vector, ValueKindVhdl.sl, ValueKindVhdl.slv, ValueKindVhdl.character, ValueKindVhdl.string):
                 continue
             if kv.t.is_vec:
                 # TODO: add type checking for vectors
                 continue
-            if kv.t.kind == ValueKindVhdl.unsigned:
-                if not isinstance(kv.t.elem_w, int) or kv.t.elem_w < 31:
-                    vhdl_f.write(f'  assert {kv.name} < 2**{kv.t.elem_w} severity FAILURE;\n')
-                else:
-                    assert kv.t.elem_w <= 31, "Not yet supported"
-            elif kv.t.kind == ValueKindVhdl.signed:
-                if not isinstance(kv.t.elem_w, int) or kv.t.elem_w < 32:
-                    vhdl_f.write(f'  assert {kv.name} <   2**({kv.t.elem_w}-1) severity FAILURE;\n')
-                    vhdl_f.write(f'  assert {kv.name} >= -2**({kv.t.elem_w}-1) severity FAILURE;\n')
-                else:
-                    assert kv.t.elem_w <= 32, "Not yet supported"
+            elem_w_str    = to_vhdl_source(kv.t.elem_w)
+            elem_w_static = to_static_int(kv.t.elem_w)
+            if kv.t.kind in (ValueKindVhdl.unsigned, ValueKindVhdl.natural):
+                if elem_w_static is None:
+                    # the width comes from another k register, its value is
+                    # only known at build time: the power goes into a generate
+                    # so 2**w can not overflow the vhdl integer for a big w
+                    vhdl_f.write(f'  chk_{kv.name} : if {elem_w_str} < 31 generate\n')
+                    vhdl_f.write(f'    assert {kv.name} < 2**{elem_w_str} severity FAILURE; -- {kv.name} fits in u{elem_w_str}\n')
+                    vhdl_f.write(f'  end generate;\n')
+                elif elem_w_static < 31:
+                    vhdl_f.write(f'  assert {kv.name} < 2**{elem_w_str} severity FAILURE; -- {kv.name} fits in u{elem_w_str}\n')
+                # 2**31 and 2**32 no longer fit in a vhdl integer, a u31 / u32
+                # k register can not be range checked this way (the generic
+                # itself is a vhdl natural, so no value can escape anyway)
+            elif kv.t.kind in (ValueKindVhdl.signed, ValueKindVhdl.integer):
+                if elem_w_static is None:
+                    vhdl_f.write(f'  chk_{kv.name} : if {elem_w_str} < 32 generate\n')
+                    vhdl_f.write(f'    assert {kv.name} <   2**({elem_w_str}-1) severity FAILURE; -- {kv.name} fits in s{elem_w_str}\n')
+                    vhdl_f.write(f'    assert {kv.name} >= -2**({elem_w_str}-1) severity FAILURE;\n')
+                    vhdl_f.write(f'  end generate;\n')
+                elif elem_w_static < 32:
+                    vhdl_f.write(f'  assert {kv.name} <   2**({elem_w_str}-1) severity FAILURE; -- {kv.name} fits in s{elem_w_str}\n')
+                    vhdl_f.write(f'  assert {kv.name} >= -2**({elem_w_str}-1) severity FAILURE;\n')
+                # s32 is the range of the vhdl integer generic itself, there
+                # is nothing to check
 
         vhdl_f.write(f"""
 

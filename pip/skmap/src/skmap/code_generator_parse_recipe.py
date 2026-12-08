@@ -519,7 +519,6 @@ RecipeReg = Union[RecipeK, RecipeVar]
 
 @dataclass
 class FwOpts:
-    ports_use_basic_types : bool = False
     hdlskel_vhdl_lib : str = 'hdlskel'
     size_reserved : str = 'SKMAP_SIZE_RESERVED_DEFAULT'
     size_reserved_base_regs : str = 'SKMAP_SIZE_RESERVED_DEFAULT'
@@ -556,7 +555,13 @@ class Recipe:
         if 'fw_opts' in d:
             d_fw_opts = d['fw_opts']
             if 'ports_use_basic_types' in d_fw_opts:
-                self.fw_opts.ports_use_basic_types = d_fw_opts['ports_use_basic_types']
+                # the option left the recipe: it is a command line flag of
+                # the vhdl generator now (generate_vhdl.py --ports-use-basic-types)
+                raise ValueError(
+                    'fw_opts.ports_use_basic_types was removed from the '
+                    'recipe, use the --ports-use-basic-types command line '
+                    'flag of generate_vhdl.py instead'
+                )
             if 'hdlskel_vhdl_lib' in d_fw_opts:
                 self.fw_opts.hdlskel_vhdl_lib = d_fw_opts['hdlskel_vhdl_lib']
             if 'size_reserved_base_regs' in d_fw_opts:

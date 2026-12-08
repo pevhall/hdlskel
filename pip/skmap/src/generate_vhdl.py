@@ -21,12 +21,19 @@ def parse_args():
         type=Path,
         help="Path to VHDL file to generate"
     )
+    parser.add_argument(
+        "--ports-use-basic-types",
+        action="store_true",
+        help="generate the module ports with the plain std_logic[_vector] view "
+             "of every value instead of the typed one (the former "
+             "fw_opts.ports_use_basic_types option of the recipe file)"
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    generate_vhdl_module(args.recipe_file, args.vhdl_file) 
+    generate_vhdl_module(args.recipe_file, args.vhdl_file, args.ports_use_basic_types)
 
 if __name__ == '__main__':
     main()

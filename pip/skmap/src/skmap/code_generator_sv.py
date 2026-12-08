@@ -367,7 +367,9 @@ module {recipe.fw_module}
         params.append(f'''  // skmap geometry and ramface bus (the vhdl generics of the generated module)
   parameter int unsigned BASE_ADDR              = 0,
   parameter int unsigned SKMAP_KIDS_LEN         = 0,
-  parameter logic [SKMAP_KIDS_LEN*32==0 ? 31 : SKMAP_KIDS_LEN*32-1:0] SKMAP_KIDS_FLAT = '0,
+  // the kid base addresses, one integer per kid (replica of the vhdl
+  // integer_vector generic, min size 1: sv arrays cannot be empty)
+  parameter int          SKMAP_KIDS[max(1,SKMAP_KIDS_LEN)] = '{{default:0}},
   parameter int unsigned SKMAP_BYTE_ALIGN       = 1,
   parameter int unsigned RAMFACE_ADDR_W          = 16,
   // no default for the data width, the user of the module gives the width of
@@ -820,7 +822,7 @@ module {recipe.fw_module}
     .SKMAP_CHECKSUM        (SKMAP_CHECKSUM),
     .SKMAP_ID              (SKMAP_ID),
     .SKMAP_KIDS_LEN        (SKMAP_KIDS_LEN),
-    .SKMAP_KIDS_FLAT       (SKMAP_KIDS_FLAT),
+    .SKMAP_KIDS            (SKMAP_KIDS),
     .REGS_K_LEN            (REGS_K_LEN),
     .REGS_K_FLAT           (REGS_K_FLAT),
     .SKMAP_BYTE_ALIGN      (SKMAP_BYTE_ALIGN),

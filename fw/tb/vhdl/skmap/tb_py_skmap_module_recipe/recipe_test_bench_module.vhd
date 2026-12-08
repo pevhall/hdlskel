@@ -3,7 +3,7 @@
 --    * From /mnt/c/Users/pevha/wsl/github/hdlskel/fw/tb/vhdl/skmap/tb_py_skmap_module_recipe/recipe_test_bench_module.toml
 --    * Using HDLSkel SkMap v1.1.3
 --    * For recipe_test_bench_module TBRecip v1
---    * Checksum 6821
+--    * Checksum 8097
 --------------------------------------------------------------------------------
 
 
@@ -75,6 +75,7 @@ entity recipe_test_bench_module is
     MEM_RO_LATENCY : natural; --! MEM RO latency
     FLAGK1 : boolean;
     FLAGK2 : boolean; --! K Flags
+    TEST : integer; --! RW value width
     BIT_BOOL_RW_INIT : std_ulogic; --! bit_bool_rw inital value
     REGS_WT_INIT : integer --! regs_wt inital value
   );
@@ -189,6 +190,7 @@ architecture rtl of recipe_test_bench_module is
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>8); -- MEM_RO_ADDR_W
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>8); -- MEM_RO_LATENCY
     skmap_map_acc_byte_inc(byte_idx, VAL_W=>2); -- FLAGSK
+    skmap_map_acc_byte_inc(byte_idx, VAL_W=>INT_11); -- TEST
     return ceil_div(byte_idx, 4);
   end function;
   constant REGS_K_INT_LEN : natural := get_REGS_K_INT_LEN;
@@ -208,6 +210,7 @@ architecture rtl of recipe_test_bench_module is
     skmap_map_acc_k(k_vec_int_io=>k_vec_int, byte_idx_io=>byte_idx, val_i=>MEM_RO_ADDR_W, w_i=>8, signed_i=>FALSE);
     skmap_map_acc_k(k_vec_int_io=>k_vec_int, byte_idx_io=>byte_idx, val_i=>MEM_RO_LATENCY, w_i=>8, signed_i=>FALSE);
     skmap_map_acc_k(k_vec_int_io=>k_vec_int, byte_idx_io=>byte_idx, val_i=>FLAGSK);
+    skmap_map_acc_k(k_vec_int_io=>k_vec_int, byte_idx_io=>byte_idx, val_i=>TEST, w_i=>INT_11, signed_i=>TRUE);
     return k_vec_int;
   end function;
   constant REGS_K_INT : integer_vector := get_REGS_K_INT;
@@ -280,13 +283,25 @@ architecture rtl of recipe_test_bench_module is
 
 begin
 
+  assert RO_LEN < 2**8 severity FAILURE; -- RO_LEN fits in u8
+  assert RO_VAL_W < 2**8 severity FAILURE; -- RO_VAL_W fits in u8
+  assert RW_LEN < 2**8 severity FAILURE; -- RW_LEN fits in u8
+  assert RW_VAL_W < 2**8 severity FAILURE; -- RW_VAL_W fits in u8
+  assert MEM_RW_VAL_W < 2**8 severity FAILURE; -- MEM_RW_VAL_W fits in u8
+  assert MEM_RW_LEN < 2**8 severity FAILURE; -- MEM_RW_LEN fits in u8
+  assert MEM_RW_LATENCY < 2**8 severity FAILURE; -- MEM_RW_LATENCY fits in u8
+  assert MEM_RO_WIDTH < 2**8 severity FAILURE; -- MEM_RO_WIDTH fits in u8
+  assert MEM_RO_ADDR_W < 2**8 severity FAILURE; -- MEM_RO_ADDR_W fits in u8
+  assert MEM_RO_LATENCY < 2**8 severity FAILURE; -- MEM_RO_LATENCY fits in u8
+  assert TEST <   2**(INT_11-1) severity FAILURE; -- TEST fits in sINT_11
+  assert TEST >= -2**(INT_11-1) severity FAILURE;
 
 
   i_skmap_module : entity hdlskel.skhd_skmap_module
   generic map (
     SKMAP_ID           => "TBRecip",
     SKMAP_VERSION      => 1,
-    SKMAP_CHECKSUM     => 16#6821#,
+    SKMAP_CHECKSUM     => 16#8097#,
     SKMAP_KIDS         => SKMAP_KIDS,
     SKMAP_VEC_EXTERNAL_MEM => SKMAP_VEC_EXTERNAL_MEM,
     SKMAP_BYTE_ALIGN   => SKMAP_BYTE_ALIGN,
