@@ -35,8 +35,9 @@ def to_cpp_source(node: ResolvableT) -> str:
     """Render a ResolvableT tree back out as a C++ source-code expression string.
 
     Note that `/` and `%` keep the C++ truncated semantics for negative
-    operands (python floors them). A check like `{ (v % RW_MULT) == 0}` gives
-    the same result either way, a check on the sign of a remainder would not.
+    operands; the generated python truncates too (it renders them as
+    skmap.recipe_functions.trunc_div / trunc_mod, its native `//` and `%`
+    floor), so both languages give the same value for every v_check.
     """
     # if isinstance(node, bool):
     #     return str(int(node))

@@ -34,9 +34,13 @@ inline int cdiv(int n, int d) {
     return -floor_div(n, -d);
 }
 
-// ceiling log base 2 (mirrors py: (x - 1).bit_length())
-// clog2(1)=0, clog2(2)=1, clog2(3)=2, clog2(5)=3, clog2(8)=3
+// ceiling log base 2 (mirrors py: 0 for x <= 1, else (x - 1).bit_length(),
+// the same value as $clog2 / the vhdl ceil_log_base)
+// clog2(0)=0, clog2(1)=0, clog2(2)=1, clog2(3)=2, clog2(5)=3, clog2(8)=3
 inline int clog2(int x) {
+    if (x <= 1) {
+        return 0;
+    }
     return bit_length(static_cast<long long>(x) - 1);
 }
 

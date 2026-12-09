@@ -5,7 +5,7 @@ from regio.cache import RegioCache
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        prog="skelregio finaly summary",
+        prog="skelregio file summary",
         description="Print a summary of the cached regions inside the passed skelregio file"
     )
     parser.add_argument(
@@ -14,8 +14,6 @@ if __name__ == '__main__':
         help="skelregio file"
     )
     args =  parser.parse_args()
-
-    import argparse
 
     cache2 = RegioCache()
     cache2.load_from_file(args.file)

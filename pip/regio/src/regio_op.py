@@ -54,7 +54,7 @@ if __name__ == '__main__':
         )
 
         parser.add_argument(
-            "-a,",
+            "-a",
             "--addr",
             type=regio.cli_utils.auto_int,
             required=True,
@@ -99,8 +99,10 @@ if __name__ == '__main__':
         # Auto-calculate size if not explicitly provided.
         if args.size is None:
             if args.wr_int is not None:
-                # Smallest number of bytes needed to represent the integer.
-                args.size = max(1, (args.wr_int.bit_length() + 7) // 8)
+                # Smallest number of bytes that holds the integer written
+                # below with to_bytes(signed=True) (+8, not +7: 255 needs
+                # 2 signed bytes, 255 does not fit in 1)
+                args.size = max(1, (args.wr_int.bit_length() + 8) // 8)
             elif args.wr_bytes is not None:
                 args.size = len(args.wr_bytes)
             elif args.wr_file is not None:
@@ -117,7 +119,10 @@ if __name__ == '__main__':
     def main():
         args = parse_args()
 
-        print_rd = args.size <= 4096
+        if args.size is None and args.rd_file is None:
+            # nothing to read and nothing to size a read with
+            raise SystemExit("error: --size is required when reading (or use --rd-file with --wr-bytes/--wr-file)")
+        print_rd = (args.size if args.size is not None else 0) <= 4096
         rd = print_rd or args.rd_file is not None
         rd_bytes = asyncio.run( single_op(args, rd) )
 

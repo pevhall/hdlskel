@@ -73,7 +73,10 @@ class ExternalMemCached(ExternalMem):
     def __init__( self, regio : Regio, base_addr : int, size_bytes : int, acc = Acc.na):
         ExternalMem.__init__(self, regio, base_addr, size_bytes, acc)
         self._cache = bytearray(size_bytes)
-        self._cache_loaded = True
+        # False until the device content has actually been read (whole, or
+        # per word); module.read_cached_into_regio_cache warns and skips a
+        # memory that was never read instead of snapshotting its zeros
+        self._cache_loaded = False
 
     @property
     def cache_loaded(self):

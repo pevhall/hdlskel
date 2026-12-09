@@ -11,6 +11,7 @@
 # └──────────╨──────────┴──────────┴──────────┴──────────┘
 
 from dataclasses import dataclass
+from typing import Optional
 
 SIZE_WORD       : int = 4
 SIZE_HEAD_WORDS : int = 4
@@ -22,11 +23,17 @@ VERSION_BITS    : int = 4
 FLAGS_BITS      : int = 4
 
 
-def get_id_str( id : bytes ):
+def get_id_str( id : bytes, base_addr : Optional[int] = None ):
+    # The fixed width id is zero padded, trim the padding. An all zero id
+    # means there is no module at the address (nothing was read), that is a
+    # ValueError and not a bare assert (the C++ id_to_str gives an empty
+    # string for it)
     l = len(id)
     while id[l-1] == 0:
         l -= 1
-        assert l != 0
+        if l == 0:
+            addr_str = '' if base_addr is None else f' at address 0x{base_addr:x}'
+            raise ValueError(f'ID read{addr_str} is all zero')
     return id[:l].decode()
 
 @dataclass
@@ -42,8 +49,8 @@ class Head:
     len_var   : int
 
 
-    def __init__(self, data : bytes):
-        self.id        = get_id_str(data[0:SIZE_ID])
+    def __init__(self, data : bytes, base_addr : Optional[int] = None):
+        self.id        = get_id_str(data[0:SIZE_ID], base_addr)
         ii = SIZE_ID;
         self.sync      = data[ii]; ii += 1
         # Low nibble is the version, high nibble is reserved flags

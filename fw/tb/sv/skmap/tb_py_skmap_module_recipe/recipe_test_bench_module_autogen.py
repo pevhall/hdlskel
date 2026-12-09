@@ -712,7 +712,7 @@ class RecipeTestBenchModule(skmap.Module):
         self._k_RO_VAL_W = skmap.RegK(self, name="RO_VAL_W", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="RO value width")
         self._add_reg_k(self._k_RO_VAL_W)
 
-        self._k_RW_LEN = skmap.RegK(self, name="RW_LEN", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="RW length", v_check=skmap.ValueCheck(lambda v: ((v % self.RW_MULT) == 0), "((v % 2) == 0)", skmap.VType.u))
+        self._k_RW_LEN = skmap.RegK(self, name="RW_LEN", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="RW length", v_check=skmap.ValueCheck(lambda v: (skmap.recipe_functions.trunc_mod(v, self.RW_MULT) == 0), "((v % 2) == 0)", skmap.VType.u))
         self._add_reg_k(self._k_RW_LEN)
 
         self._k_RW_VAL_W = skmap.RegK(self, name="RW_VAL_W", value_type=skmap.ValueType(kind=skmap.ValueKind.uint, width=8), desc="RW value width")

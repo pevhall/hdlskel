@@ -632,6 +632,20 @@ class RegVec(Reg):
         _ = await self.read_bytes()
         return self.read_str_cached()
 
+    def write_str_cached(self, s : str):
+        # One char per element (the low byte of each element), mirrors
+        # RegVec::write_str_cached in the C++ library. The code generators
+        # emit write_str for rw char vectors.
+        assert self.value_type.kind == ValueKind.char
+        assert self.value_type.vec_len is not None
+        assert len(s) == self.value_type.vec_len, \
+                f'string of {len(s)} characters, register {self.name} holds {self.value_type.vec_len}'
+        self.write_list_uint_cached([ord(c) for c in s])
+
+    async def write_str(self, s : str):
+        self.write_str_cached(s)
+        await self.write_cache()
+
     def _list_int_to_bytes(self, value : list[int], signed : bool) -> bytes:
         # Every element lives in an aligned element of elem_offset bytes (the
         # value itself is elem_size bytes), mirroring

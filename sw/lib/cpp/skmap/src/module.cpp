@@ -443,11 +443,14 @@ void Module::clear_assert_tree() {
     }
 }
 
-// Names match python; note write_zero_all_rc_cached covers *all* var regs
-// (python does not filter on Acc.rc there, only the device version does).
+// Names match python; both the cached and the device version cover the
+// `rc` registers only (a write of zero to a reg the software can not write
+// is an error in both languages).
 void Module::write_zero_all_rc_cached() {
     for (const auto & reg : m_vec_var) {
-        reg->write_zero_cached();
+        if (reg->acc() == Acc::rc) {
+            reg->write_zero_cached();
+        }
     }
 }
 

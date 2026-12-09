@@ -100,6 +100,17 @@ def to_python_source(node: ResolvableT, scope : str = 'self') -> str:
             # The recipe `/` is a integer division, in a float expression (the v
             # of a v_convert_wr / v_convert_rd / v_check with v_type 'f') it has to be a float one.
             return f'({to_python_source(node.lhs, scope)} / {to_python_source(node.rhs, scope)})'
+        if node.op == BultiInOperation.div:
+            # The int `/` truncates towards zero (the vhdl / c++ `/`); the
+            # python `//` is a floor division, the runtime function is the
+            # twin of the native operator
+            return (f'skmap.recipe_functions.trunc_div({to_python_source(node.lhs, scope)},'
+                    f' {to_python_source(node.rhs, scope)})')
+        if node.op == BultiInOperation.mod and not contains_float_value(node):
+            # the int `%` is the remainder of the truncating division (the c++
+            # `%`, the vhdl `rem`); the python `%` follows the floor division
+            return (f'skmap.recipe_functions.trunc_mod({to_python_source(node.lhs, scope)},'
+                    f' {to_python_source(node.rhs, scope)})')
         return f'({to_python_source(node.lhs, scope)} {op_to_py_source(node.op)} {to_python_source(node.rhs, scope)})'
     if isinstance(node, ResolvableFunctionBuiltIn):
         args = ', '.join(to_python_source(p, scope) for p in node.params)

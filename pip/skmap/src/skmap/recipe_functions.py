@@ -7,8 +7,32 @@ _min   = min      # the built-in, kept under a name the min() below does not sha
 def cdiv(n, d):
     return - (n // -d)
 
+def trunc_div(a, b):
+    """Integer division truncated towards zero (the recipe `/`).
+
+    The `/` of a v_check / v_convert expression with two int operands, the
+    generated python calls this because its built-in `//` is a floor
+    division; the generated VHDL and C++ use the native `/` which truncates
+    (the recipe `$cdiv` is the ceil division).
+    """
+    q = abs(a) // abs(b)
+    return q if (a < 0) == (b < 0) else -q
+
+def trunc_mod(a, b):
+    """Remainder of the truncating division (the recipe `%`).
+
+    The `%` of a v_check / v_convert expression with two int operands, the
+    generated python calls this because its built-in `%` follows the floor
+    division; the generated C++ uses the native `%` which is the remainder
+    of the truncated division (VHDL `rem`).
+    """
+    return a - trunc_div(a, b) * b
+
 def clog2(x):
-    return (x - 1).bit_length()
+    # 0 for x <= 1, matches $clog2 (verilog) / ceil_log_base (vhdl) and the
+    # generator side evaluation in code_generator_parse_resolvable.py; the
+    # previous (x - 1).bit_length() gave 1 for x = 0
+    return 0 if x <= 1 else (x - 1).bit_length()
 
 def round(value):
     """Round a value to the nearest integer, halves away from zero.

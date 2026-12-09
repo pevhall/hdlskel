@@ -33,7 +33,7 @@ MIT licensed, see [LICENSE](LICENSE).
               └─────────────────────┼──────────────────────┘
                                     │  same id, version and recipe checksum
                                     ▼
-      firmware  ◄── ramface (vhdl) / raminf (sv) ◄── regio (TCP server / cache file)
+      firmware  ◄── ramface (vhdl & sv) ◄── regio (TCP server / cache file)
                                                      ▲
                           software: python · c++ · TUIs · plot
 ```
@@ -47,8 +47,12 @@ Two layers, both are usable on their own:
 
 | layer | what it is | firmware | python | c++ |
 |-------|------------|----------|--------|-----|
-| **regio** | raw byte read/write at a 32-bit address: TCP protocol + cache file | the `ramface` request/reply interface (`fw/lib/vhdl/ramface`, SV port `fw/lib/sv/raminf`) | `pip/regio` | `sw/lib/cpp/regio{,_tcp}` |
-| **skmap** | typed register map on top of regio: modules, registers, flags, external memories, asserts, tree of modules | `fw/lib/vhdl/skmap` (SV `skmap_unit`) | `pip/skmap` | `sw/lib/cpp/skmap` |
+| **regio** | raw byte read/write at a 32-bit address: TCP protocol + cache file | the `ramface` request/reply interface (`fw/lib/vhdl/ramface`, SV port `fw/lib/sv/ramface`) | `pip/regio` | `sw/lib/cpp/regio{,_tcp}` |
+| **skmap** | typed register map on top of regio: modules, registers, flags, external memories, asserts, tree of modules | `fw/lib/vhdl/skmap` (SV `sksv_skmap_module`) | `pip/skmap` | `sw/lib/cpp/skmap` |
+
+A guided first example — one small recipe, its generated VHDL design and
+Python driver, and a cocotb test bench running the two — is in
+[doc/example.md](doc/example.md).
 
 # SkMap
 
@@ -161,7 +165,7 @@ This section will consume registers.
 ### Memory `mem`
 External memories that exist outside the firmware SkMap module but are
 controlled via SkMap: accesses to their address region are forwarded to a local
-ramface / raminf port next to the module. Normally connected to external RAM
+ramface port next to the module. Normally connected to external RAM
 components (`fw_depth`, `fw_width` and `fw_latency` describe the memory the port
 hangs on).
 
@@ -230,6 +234,13 @@ comparisons and the built-ins `$cdiv`, `$clog2`, `$round`, `$ceil`, `$floor`,
 `$float`, `$max`, `$min`); it is evaluated once and rendered into Python, C++,
 VHDL and SystemVerilog, so an equation exists in exactly one place.
 
+The operators give the same value in every language. Integer `/` and `%`
+truncate towards zero (like VHDL / C++): the python generator emits
+`recipe_functions.trunc_div` / `trunc_mod` because python's own `//` and `%`
+floor. `$cdiv` is the ceiling division, `$clog2` matches Verilog's (0 for 0
+and 1, 3 for 8). Float register values (`v_type = "f"`) print the same in
+python and C++: the shortest decimal that reads back, `4.0` not `4`.
+
 ## Using the generated code
 
 Generate everything from a recipe:
@@ -278,7 +289,8 @@ touch the bus, device functions update the cache as a side effect.
 The C++ side mirrors it (`hdlskel::skmap::Module`, `Reg`, `RegVec`, `ExternalMem`,
 the same `*_cached` / device split), and the two CLIs (`sw/build/app/skmap`,
 `sw/build/app/regio_op`) offer the same map, tree, assert and cache-file
-operations from a shell.
+operations from a shell. A head that matches no loaded recipe fails the CLI
+unless `-x` / `--allow-unknown` builds it as a raw unknown module.
 
 ## Components
 
@@ -290,7 +302,7 @@ operations from a shell.
 | `pip/regio_ui` | Textual TUI proxy that logs **every** regio operation between a device and its clients, and can inject new ones | [README](pip/regio_ui/README.md) |
 | `pip/skmap_plot_regs` | pyqtgraph plot of registers / vector lanes against time | [README](pip/skmap_plot_regs/README.md) |
 | `fw/lib/vhdl` | the firmware library: `ramface`, `skmap_module`, packages, AXI4 bridge | `hdldepends.toml` |
-| `fw/lib/sv` | the SystemVerilog port: `pkg/basic_pkg.sv`, the general modules (`delay_const`, `mux_sel_1hot`, `reduce_tree_*`), the `raminf/` protocol modules and `skmap/skmap_unit.sv` | `agent.md` §9 |
+| `fw/lib/sv` | the SystemVerilog port: `pkg/sksv_basic_pkg.sv`, the general modules (`sksv_delay_fixed`, `sksv_mux_1hot`, `sksv_reduce_*_tree`), the `ramface/` protocol modules (`sksv_ramface_*`) and `skmap/sksv_skmap_module.sv` | `agent.md` §9 |
 | `sw/lib/cpp` | the C++ runtimes and the `skmap` / `regio_op` apps | `sw/test/` |
 | `fw/tb`, `sw/test`, `pip/*/tests`, `test/data` | cocotb test benches (VHDL and verilated), hermetic app regressions, captured register images | `agent.md` |
 
@@ -344,9 +356,9 @@ used as regression tests.
 | **skmap** | skeleton **map**: the register-map format, its firmware module and its generators |
 | **regio** | **reg**ister **io**: the byte-level read/write protocol below skmap |
 | **ramface** | the firmware-side RAM interface (request / reply records) regio is served from |
-| **raminf** | the SystemVerilog name of the same interface (RAM INFace), renamed so VHDL and SystemVerilog can coexist in one project without a name clash |
+| **skhd\_ / sksv\_** | name prefixes of the firmware libraries (**sk**ele**t**on **h**D**l** / **sk**ele**t**on **s**System**V**erilog), so the VHDL and SystemVerilog libraries can coexist in one project without a name clash |
 | **recipe** | the `.toml` description of a module — the single source of the generated code |
-| **skelregi / `.skmap`** | a regio cache file: the state of a design, readable and writable without hardware |
+| **skelregi / `.skelregio` / `.skmap`** | a regio cache file (magic `skelregi`): the state of a design, readable and writable without hardware; `.skmap` snapshots written by skmap use the same format |
 
 ## Versions
 
@@ -368,7 +380,7 @@ design over TCP.
 Work in progress — present, but not yet part of the supported path:
 
 - `fw/lib/sv` / `fw/tb/sv` and `generate_sv.py`: the SystemVerilog port of
-  `ramface` (`raminf`) and `skmap_module` (`skmap_unit`). The generated module is
+  `ramface` and `skmap_module` (`sksv_ramface_*`, `sksv_skmap_module`). The generated module is
   the twin of the VHDL entity — same head, same addresses — and external
   memories are mapped like the VHDL does, but with the equal-data-width
   restriction (all memories must have the data width of the bus). Two test

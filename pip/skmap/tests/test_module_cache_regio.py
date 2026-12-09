@@ -434,9 +434,13 @@ def test_a_snapshot_of_the_whole_module_restores_the_variables(recipe_module : M
 
 def test_a_snapshot_can_leave_the_memories_out(recipe_module : Module):
     """the memories are not part of the module, they are the interfaces the head
-    declares, `include_external_mem` says whether they go in the snapshot too"""
+    declares, `include_external_mem` says whether they go in the snapshot too
+    (a memory that was never read from the device is skipped by the snapshot,
+    so read them first)"""
     mems = recipe_module.arr_external_mem
     assert len(mems) > 0, 'the recipe module has memories'
+    for mem in mems:
+        asyncio.run(mem.dev_read(0, mem.size))
 
     with_mem = RegioCache()
     recipe_module.read_cached_into_regio_cache(with_mem, include_const = False)

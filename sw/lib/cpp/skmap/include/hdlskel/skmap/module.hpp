@@ -116,8 +116,8 @@ public:
     // assert is currently raised (mirrors clear_assert / clear_assert_tree).
     void clear_assert();
     void clear_assert_tree();
-    // Write zero to all var regs in the cache (device write for the rc ones).
-    // Names match python, note write_zero_all_rc_cached covers *all* var regs.
+    // Write zero to all read-clear (rc) var regs in the cache (device write
+    // for the rc ones), the cached twin of write_zero_all_rc.
     void write_zero_all_rc_cached();
     void write_zero_all_rc();
     // Regs that have an ass level or min/max limits (checked by check_assert_*).

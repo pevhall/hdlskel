@@ -42,7 +42,7 @@ def parse_args_skmap_cli_main(parser : Optional[argparse.ArgumentParser] = None,
     if parser is None:
         parser = argparse.ArgumentParser(
             prog="Skmap Utility",
-            description="Interact with skamp regio server or cached skmap files"
+            description="Interact with skmap regio server or cached skmap files"
         )
 
     parser = add_parser_args_make_module(parser=parser, add_addr=True)
@@ -66,9 +66,10 @@ def parse_args_skmap_cli_main(parser : Optional[argparse.ArgumentParser] = None,
         help="print asserts"
     )
     parser.add_argument(
-        "-x", "--allow-unknowen",
+        "-x", "--allow-unknown", "--allow-unknowen",  # the old spelling stays accepted
+        dest="allow_unknown",
         action="store_true",
-        help="print asserts"
+        help="Make unknown modules (head not matching a recipe) as ModuleUnkowen instead of failing"
     )
     # parser.add_argument(
     #     "-l", "--asserts-level",
@@ -191,7 +192,7 @@ async def main(args):
         or args.read_into_regio_cache_file is not None \
         or args.write_from_regio_cache_file is not None
 
-    module = await make_module_from_args(args, tree, allow_unknowen=args.allow_unknowen)
+    module = await make_module_from_args(args, tree, allow_unknowen=args.allow_unknown)
 
     if tree:
         await module.make_tree()

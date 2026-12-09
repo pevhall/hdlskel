@@ -9,7 +9,7 @@ RPLY_SYNC = 0x9B
 RQST_HEAD_FMT = "<BBHI" # B litten endian,=uint8, B=uint8, H=uint16, I=uint32
 RQST_HEAD_SIZE = struct.calcsize(RQST_HEAD_FMT)
 
-# Response header: uint8 sync, uint8 flag_error, uint16 size, uint16 addr
+# Response header: uint8 sync, uint8 flag_error, uint16 size, uint32 addr
 RPLY_HEAD_FMT = "<BBHI" # litten endian, B=uint8, B=uint8, H=uint16, I=uint32
 RPLY_HEAD_SIZE = struct.calcsize(RPLY_HEAD_FMT)
 

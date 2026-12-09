@@ -34,6 +34,7 @@ from enum import Enum, auto
 from typing import Union, Optional
 from dataclasses import dataclass
 
+from .recipe_functions import trunc_div, trunc_mod
 from .basic_types import VType, value_kind_to_v_type
 
 KObjT = object
@@ -188,7 +189,7 @@ def make_resolvable_function(lhs : ResolvableT, op : BultiInOperation, rhs : Res
                 case BultiInOperation.add : return lhs + rhs
                 case BultiInOperation.sub : return lhs - rhs
                 case BultiInOperation.mult: return lhs * rhs
-                case BultiInOperation.div:  return lhs // rhs
+                case BultiInOperation.div:  return trunc_div(lhs, rhs)
                 case BultiInOperation.power:  return lhs ** rhs
         elif isinstance(lhs, ResolvableFunctionOperation):
             if isinstance(lhs.rhs, int) and op == BultiInOperation.add and lhs.op == BultiInOperation.add:
@@ -583,9 +584,13 @@ def resolvable_to_int(node : ResolvableT) -> Union[int, float]:
             case BultiInOperation.add : return lhs + rhs
             case BultiInOperation.sub : return lhs - rhs
             case BultiInOperation.mult: return lhs * rhs
-            case BultiInOperation.div : return ceil_div(lhs, rhs) if isinstance(lhs, int) and isinstance(rhs, int) else lhs/rhs
+            # the recipe `/` and `%` truncate towards zero (vhdl / c++ `/` and
+            # `%`, the generated python calls recipe_functions.trunc_div /
+            # trunc_mod), constant folding (make_resolvable_function) uses
+            # the same functions
+            case BultiInOperation.div : return trunc_div(lhs, rhs) if isinstance(lhs, int) and isinstance(rhs, int) else lhs/rhs
             case BultiInOperation.power: return lhs ** rhs
-            case BultiInOperation.mod : return lhs % rhs
+            case BultiInOperation.mod : return trunc_mod(lhs, rhs) if isinstance(lhs, int) and isinstance(rhs, int) else lhs % rhs
             case BultiInOperation.eq  : return int(lhs == rhs)
             case BultiInOperation.ne  : return int(lhs != rhs)
             case BultiInOperation.lt  : return int(lhs <  rhs)
@@ -887,10 +892,11 @@ def _eval_with(node : ResolvableT, value : Union[int, float]) -> Union[int, floa
             case BultiInOperation.sub : return lhs - rhs
             case BultiInOperation.mult: return lhs * rhs
             # A recipe `/` is an int division when both sides are ints, a float
-            # conversion (v_type 'f') divides as a float
-            case BultiInOperation.div : return ceil_div(lhs, rhs) if isinstance(lhs, int) and isinstance(rhs, int) else lhs/rhs
+            # conversion (v_type 'f') divides as a float (truncating, like the
+            # generated code and make_resolvable_function folding)
+            case BultiInOperation.div : return trunc_div(lhs, rhs) if isinstance(lhs, int) and isinstance(rhs, int) else lhs/rhs
             case BultiInOperation.power: return lhs ** rhs
-            case BultiInOperation.mod : return lhs % rhs
+            case BultiInOperation.mod : return trunc_mod(lhs, rhs) if isinstance(lhs, int) and isinstance(rhs, int) else lhs % rhs
             case _: raise ValueError(f'Cannot evaluate operation {node.op} with a value')
     if isinstance(node, ResolvableFunctionBuiltIn):
         return resolvable_to_int(ResolvableFunctionBuiltIn(node.func, [_const_tree(p, value) for p in node.params]))

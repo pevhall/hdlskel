@@ -3,6 +3,7 @@
 #include "hdlskel/skmap/module.hpp"
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <iomanip>
@@ -27,10 +28,28 @@ inline sint_t sint_sign_extend_w(uint64_t value, int w) {
 
 namespace hdlskel::skmap {
 
-// Round half away from zero, like python round() on a float. A v_convert_wr
-// with a float v_type decides the register value with this.
+// Round half away from zero (the recipe $round, the python
+// recipe_functions.round and std::round; the python built-in round() is
+// half-to-even and is not used here). A v_convert_wr with a float v_type
+// decides the register value with this.
 sint_t v_round_to_int(float_t value) {
     return static_cast<sint_t>(value >= 0 ? std::floor(value + 0.5) : std::ceil(value - 0.5));
+}
+
+// The user value of a float (v_type 'f') printed the way python str() does:
+// the shortest decimal that reads back as the same double (std::to_chars
+// shortest, the same algorithm python uses) with a forced decimal point,
+// eg 4 -> "4.0", 0.1 -> "0.1" (the bare `oss << value` had the ostream 6
+// significant digits, so python and c++ printed different check / value
+// strings for the same register)
+static std::string float_to_str(double value) {
+    char buf[64];
+    auto res = std::to_chars(buf, buf + sizeof(buf), value);
+    std::string s(buf, res.ptr);
+    if (s.find_first_of(".eEnN") == std::string::npos) {
+        s += ".0";
+    }
+    return s;
 }
 
 Reg::Reg(const std::string & name, Acc acc, ValueType value_type, const std::string & desc,
@@ -288,7 +307,7 @@ void Reg::check_value_limit(float_t value) const {
         if (m_v_check.has_value()) {
             ss << " (" << resolve_expr_names(m_v_check->str) << ")";
         }
-        ss << ", value " << value;
+        ss << ", value " << float_to_str(value);
         throw std::runtime_error(ss.str());
     }
 }
@@ -461,9 +480,7 @@ std::string str_num(sint_t value, addr_t width, int base) {
 // v_convert_rd gives the module user.
 std::string value_to_str_from_int(float_t value, addr_t width, int base, bool v_type_is_float) {
     if (v_type_is_float) {
-        std::ostringstream oss;
-        oss << value;
-        return oss.str();
+        return float_to_str(value);
     }
     return str_num(static_cast<sint_t>(value), width, base);
 }

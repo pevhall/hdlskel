@@ -332,12 +332,12 @@ class Module(ABC):
         if include_external_mem:
             for mem in self.arr_external_mem:
                 if not isinstance(mem, ExternalMemCached):
-                    log.warning("%s at %d, mem interface has not cached cached (probably too large)",
+                    log.warning("%s at %d, mem interface has not been cached (probably too large)",
                                     self.name(), self._base_addr)
                     continue
                 if not mem.cache_loaded:
                     log.warning("%s at %d, mem interface has not yet been read.\n"
-                        +"   needs to be read frist before extracting the cache.",
+                        +"   needs to be read first before extracting the cache.",
                                     self.name(), self._base_addr)
                     continue
                 r_cache.cache_write(mem.base_addr, mem.read_cached(0, mem.size))
@@ -593,8 +593,12 @@ class Module(ABC):
         # print(f'map var {reg.name} at {self.byte_idx=} {self.byte_align=} {reg.value_type.width=}')
 
     def write_zero_all_rc_cached(self):
+        # Only the `rc` registers (like the async version): a write of zero
+        # to a register the software can not write (ro, na, a k) would stop
+        # on the acc check of write_bytes_cached
         for reg_var in self._arr_reg_var:
-            reg_var.write_zero_cached()
+            if reg_var.acc == Acc.rc:
+                reg_var.write_zero_cached()
 
     async def write_zero_all_rc(self):
         for reg_var in self._arr_reg_var:
@@ -830,7 +834,7 @@ class ModuleFactory():
 
     async def make_module(self, regio : Regio, addr : int, allow_unknowen = False) -> Module:
         head_data = await regio.read(addr, SIZE_HEAD)
-        module_head = Head(head_data)
+        module_head = Head(head_data, addr)
         # print(f'{module_head=}')
         module_size = module_head.module_size()
         module_data = bytearray(head_data + await regio.read(addr+SIZE_HEAD, module_size-SIZE_HEAD))

@@ -25,31 +25,41 @@ Two layers, both named in the code:
 ## 2. Repository map
 
 ```
+doc/example.md            guided first example: one small recipe, its generated
+                          VHDL design and python driver, a cocotb test bench
+                          (read it before fw/tb if you never ran the flow)
 fw/                       firmware (hardware side)
-  lib/vhdl/               VHDL library, all in the `hdlskel` VHDL library
-    pkg/                  basic_pkg, vec_pkg, misc_pkg  (generic helpers)
+  lib/vhdl/               VHDL library, all in the `hdlskel` VHDL library,
+                          every unit `skhd_` prefixed
+    pkg/                  skhd_basic_pkg, skhd_vec_pkg, skhd_misc_pkg
+                          (generic helpers)
     ramface/              the RAM-interface protocol: rqst/rply records, regs_k,
                           regs_rw, map_local, rqst/rply adapters, rply_combine,
                           axi4_ramface_ctrler (AXI4 → ramface bridge)
-    axi4/axi4_pkg.vhd     AXI4 record types
-    skmap/                skmap_pkg (module head layout), skmap_module (the
-                          generated-register-map entity), skmap_map_acc, ipkgs
-  lib/sv/                 SystemVerilog port: pkg/basic_pkg.sv (the general
-                          maths, replica of vhdl basic_pkg), the general purpose
-                          modules at the top level (delay_const, mux_sel_1hot,
-                          reduce_tree_bitwise, reduce_tree_num — no `raminf_`
-                          prefix, they know nothing about the ram protocol),
-                          raminf/* (ramface port) and skmap/skmap_unit.sv
+    axi4/skhd_axi4_pkg.vhd AXI4 record types
+    skmap/                skhd_skmap_pkg (module head layout), skhd_skmap_module
+                          (the generated-register-map entity),
+                          skhd_skmap_map_acc_pkg, skhd_skmap_recipe_functions_pkg
+  lib/sv/                 SystemVerilog port, every unit `sksv_` prefixed:
+                          pkg/sksv_basic_pkg.sv (the general maths, replica of
+                          vhdl skhd_basic_pkg), the general purpose modules at the top
+                          level (sksv_delay_fixed, sksv_mux_1hot,
+                          sksv_reduce_bitwise_tree, sksv_reduce_num_tree — no
+                          `ramface` in their names, they know nothing about the
+                          ram protocol), ramface/sksv_ramface_* (the ramface
+                          port) and skmap/sksv_skmap_module.sv
                           (skmap_module replica) — §9
-  tb/vhdl/                VHDL test benches, grouped by language: ramface/,
-                          axi4/ and skmap/. The python driven cocotb ones are
-                          under skmap/: tb_py_skmap_module_recipe (the recipe
+  tb/vhdl/                VHDL test benches, grouped by protocol: ramface/ (the
+                          axi4 bridge tb lives here too) and skmap/. The python
+                          driven cocotb ones are under skmap/:
+                          tb_py_skmap_module_recipe (the recipe
                           every tool demo uses), tb_py_skmap_tree (module tree),
                           tb_py_skmap_module_basic, tb_skmap_*
   tb/sv/                  SystemVerilog test benches (Verilator): the c++
-                          driven ones are tb_cpp_skmap_tree (module tree),
-                          tb_cpp_skmap_recipe (recipe), tb_skmap_unit,
-                          tb_raminf_regs; tb_py_skmap_module_recipe and
+                          driven ones are skmap/tb_cpp_skmap_tree (module tree),
+                          skmap/tb_cpp_skmap_recipe (recipe) and
+                          skmap/tb_skmap_module; ramface/tb_ramface_regs is the
+                          verilated twin of the vhdl ramface tb; tb_py_skmap_module_recipe and
                           tb_py_skmap_tree are driven by cocotb and run the
                           python test of the vhdl twin (§9). The `tb_py_` prefix
                           always means "run by the python/cocotb test of the vhdl
@@ -170,21 +180,21 @@ memory component.** Ports and inter-module signals are a single packed vector
 (`REGS_LEN*REGS_DATA_W-1:0`, element ii at bit `ii*REGS_DATA_W`), never an
 unpacked array `[0:LEN-1]`: unpacked ports make the Verilator/C++ testbench API
 awkward and add pointless flatten loops. Unpacked arrays stay where the storage
-itself is a memory (the `regs` / `rom` arrays inside `raminf_regs_rw` /
-`raminf_regs_k`). So e.g. the `skmap_unit` var-register ports are
+itself is a memory (the `regs` / `rom` arrays inside `sksv_ramface_regs_rw` /
+`sksv_ramface_regs_k`). So e.g. the `sksv_skmap_module` var-register ports are
 `regs_var_wr_data_o [REGS_VAR_LEN*32-1:0]`,
 `regs_var_wr_wren_o [REGS_VAR_LEN*REGS_WREN_W-1:0]` (byte strobe bb at bit bb)
 and `regs_var_rd_data_i [REGS_VAR_LEN*32-1:0]`, and the generated modules drive
 their flat `regs_var_*_flat` images into them directly. The rule binds every
 signal a test bench or a generated module can see; the internal source vectors
-of the general purpose modules (`mux_sel_1hot`, `reduce_tree_bitwise`,
-`reduce_tree_num`, `raminf_rply_combine`) are the first exception and stay
+of the general purpose modules (`sksv_mux_1hot`, `sksv_reduce_bitwise_tree`,
+`sksv_reduce_num_tree`, `sksv_ramface_rply_combine`) are the first exception and stay
 unpacked (`input logic [DATA_W-1:0] src_vec_data_i [0:SRC_LEN-1]`): every stage
 of their trees indexes the lanes, and the vectors never leave the library — the
-modules at its boundary (`skmap_unit`, the generated module) do the flattening
+modules at its boundary (`sksv_skmap_module`, the generated module) do the flattening
 at their ports. The second exception is the vectors that are mapped in a memory
-component: the `vec_raminf_external_mem_*`
-vectors of `skmap_unit` and the generated module keep the unpacked struct-array
+component: the `vec_ramface_external_mem_*`
+vectors of `sksv_skmap_module` and the generated module keep the unpacked struct-array
 form (the image of the VHDL `vec_ramface_rqst_t`), the vector *value* register
 ports of the generated module are typed 2d packed
 (`[LEN-1:0][W-1:0]`, the twin of the vhdl `vec_signed_t(0 to LEN-1)(W-1 downto
@@ -197,10 +207,10 @@ recipe (`s{$cdiv(INT_33,5)}`) resolve inside the module.
 **SystemVerilog: an input port names its net kind, an internal signal does not.**
 Vivado 2021.1 rejects an input whose net kind is left implicit, so every port of
 the library, of a test bench and of a generated module is
-`input  wire logic clk_i` / `input  wire Raminf #(RAMINF_DATA_W, RAMINF_ADDR_W,
-RAMINF_WREN_W)::rqst_t raminf_rqst_i` (an output keeps the default variable kind,
+`input  wire logic clk_i` / `input  wire Ramface #(RAMFACE_DATA_W, RAMFACE_ADDR_W,
+RAMFACE_WREN_W)::rqst_t ramface_rqst_i` (an output keeps the default variable kind,
 `output logic ...`). The other way round, no internal signal carries a `wire`:
-`Raminf #(RAMINF_DATA_W, MEM_ADDR_W, RAMINF_WREN_W)::rqst_t mem_rqst;` and not
+`Ramface #(RAMFACE_DATA_W, MEM_ADDR_W, RAMFACE_WREN_W)::rqst_t mem_rqst;` and not
 `wire Raminf #(...)::rqst_t mem_rqst;` (a struct or a `logic` declaration is a
 variable, `assign` to one is fine for Verilator). The rule is only for ports: the
 arguments of a package function keep `input logic [W-1:0] x`, a net kind there is
@@ -245,7 +255,9 @@ same for `regio`, `tbskel`) so the simulator's cocotb python finds them without 
 install. Keep the symlinks; do not replace them with copies, or a test bench will
 import a stale library.
 
-**Typos are part of the public API.** `allow_unkowen`, `ModuleUnkowen`,
+**Typos are part of the public API.** `allow_unknowen` (the python keyword
+argument; the CLI flag is `--allow-unknown` now, the old misspelled spellings
+stay accepted as aliases in the python and the c++ cli), `ModuleUnkowen`,
 `BultiInOperation`, `Recipe._caculate_checksum`, `ass` (assert) … are referenced
 by generated code, the C++ port and the tests. Grep **both spellings** before
 "fixing" one, and do not rename casually; if you must, regenerate everything.
@@ -324,7 +336,7 @@ python3 fw/tb/vhdl/skmap/tb_py_skmap_tree/run.py -s              # module-tree t
 bash fw/tb/vhdl/ramface/tb_ramface_regs/run.sh              # hdldepends/hdlworkflow direct
 
 # SystemVerilog (Verilator + C++ driver, no VHDL simulator needed)
-bash fw/tb/sv/skmap/tb_skmap_unit/run.sh                   # skmap_unit checks
+bash fw/tb/sv/skmap/tb_skmap_module/run.sh                # sksv_skmap_module checks
 bash fw/tb/sv/skmap/tb_cpp_skmap_tree/run.sh               # generated module + tree
 bash fw/tb/sv/skmap/tb_cpp_skmap_recipe/run.sh             # recipe tb, external memories
 
@@ -385,25 +397,25 @@ by loosening the test.
 
 ## 9. Work in progress — do not treat as API
 
-- `fw/lib/sv/` (`pkg/basic_pkg.sv`, the general modules `delay_const` /
-  `mux_sel_1hot` / `reduce_tree_bitwise` / `reduce_tree_num` at the top level,
-  `raminf/`, `skmap_unit`), the SV backend (`pip/skmap/src/skmap/code_generator_sv.py`,
+- `fw/lib/sv/` (`pkg/sksv_basic_pkg.sv`, the general modules `sksv_delay_fixed` /
+  `sksv_mux_1hot` / `sksv_reduce_bitwise_tree` / `sksv_reduce_num_tree` at the top level,
+  `ramface/sksv_ramface_*`, `skmap/sksv_skmap_module.sv`), the SV backend (`pip/skmap/src/skmap/code_generator_sv.py`,
   `pip/skmap/src/generate_sv.py`) and `fw/tb/sv/`: SystemVerilog port of
-  ramface / `skmap_module`. Only the modules of the ram protocol carry the
-  `raminf_` prefix and live in `fw/lib/sv/raminf`; the general ones sit in
-  `fw/lib/sv` (the replicas of `delay_fixed`, `mux_1hot`, `reduce_bitwise_tree`
-  and `reduce_num_tree`). The elaboration maths (`ceil_div`, `ceil_log2`,
-  `ceil_root`, …) is in `pkg/basic_pkg.sv`, the replica of `basic_pkg.vhd`, and
-  not in `raminf_pkg`; the op enums and the latency models of the general modules
-  are the part of `raminf_pkg` they still import (the VHDL has them in the
+  ramface / `skmap_module`. Every unit carries the `sksv_` prefix, the modules of
+  the ram protocol live in `fw/lib/sv/ramface`; the general ones sit in
+  `fw/lib/sv` (the replicas of `skhd_delay_fixed`, `skhd_mux_1hot`,
+  `skhd_reduce_bitwise_tree` and `skhd_reduce_num_tree`). The elaboration maths (`ceil_div`, `ceil_log2`,
+  `ceil_root`, …) is in `pkg/sksv_basic_pkg.sv`, the replica of `skhd_basic_pkg.vhd`, and
+  not in `sksv_ramface_pkg`; the op enums and the latency models of the general modules
+  are the part of `sksv_ramface_pkg` they still import (the VHDL has them in the
   `*_ipkg` packages). Every module that uses a package names it in its header
-  (`module foo import basic_pkg::*; import raminf_pkg::*; #(...) (...)`), hdldepends
-  orders the files over those imports. `Raminf::DATA_W` and the
-  `RAMINF_DATA_W` parameter of a generated module have **no default**: the user
-  of the module gives the width of the raminf it hangs on (a lint run with a
-  generated module as its top needs a `-GRAMINF_DATA_W=32`). External memories
+  (`module foo import sksv_basic_pkg::*; import sksv_ramface_pkg::*; #(...) (...)`), hdldepends
+  orders the files over those imports. `Ramface::DATA_W` and the
+  `RAMFACE_DATA_W` parameter of a generated module have **no default**: the user
+  of the module gives the width of the ramface it hangs on (a lint run with a
+  generated module as its top needs a `-GRAMFACE_DATA_W=32`). External memories
   are mapped like the VHDL does
-  (`raminf_map_local` per memory inside `skmap_unit`) but with the equal data
+  (`sksv_ramface_map_local` per memory inside `sksv_skmap_module`) but with the equal data
   width restriction: all memories must have the data width of the bus (the
   VHDL width adapters are pass-throughs for equal widths and report a failure
   otherwise, the SV port applies `$fatal`). The memory vector of the VHDL
@@ -435,7 +447,7 @@ by loosening the test.
   pipelined there: a stage makes the reply of the design answer a cycle off the
   latency the bus cycles of the test count. With `-g` the tree verilates with
   `--trace-depth 7` (the trace init of verilator 5.020 declares the parameters
-  of the `raminf_pkg::Raminf` class scopes with codes beyond the table it
+  of the `sksv_ramface_pkg::Ramface` class scopes with codes beyond the table it
   allocated for them and corrupts its own heap; the scopes hold no signal, the
   wave is the same), `run_cocotb` documents it. VHDL remains the reference
   implementation.

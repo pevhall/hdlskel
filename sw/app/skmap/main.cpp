@@ -60,8 +60,10 @@ int skmap_main(int argc, char** argv) {
     app.add_flag("-m,--map", map, "Print SKMap reg map");
     app.add_flag("-t,--tree", tree, "Traverse tree");
     app.add_flag("-s,--asserts", asserts, "print asserts");
-    // Python spells the long option --allow-unknowen, accept both.
-    app.add_flag("-x,--allow-unkowen,--allow-unknowen", allow_unkowen,
+    // The canonical spelling is --allow-unknown (like the python skmap cli
+    // in pip/skmap/src/skmap/cli_utils.py), the old misspelled options stay
+    // accepted.
+    app.add_flag("-x,--allow-unknown,--allow-unkowen,--allow-unknowen", allow_unkowen,
                  "allow unknown modules (returns a default unknown module)");
     app.add_flag("-c,--clear", clear, "Clear all `read clear` registers");
 

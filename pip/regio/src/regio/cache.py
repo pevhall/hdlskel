@@ -1,13 +1,13 @@
 """
-file_cache.py
+cache.py
 
-Implements Cache, a Regio-derived sparse memory cache.
+Implements RegioCache, a Regio-derived sparse memory cache.
 
 - Writes are stored as an ordered list of (address, bytearray) "regions".
 - Overlapping or byte-adjacent writes are automatically merged into a
   single region.
 - Reads reconstruct requested bytes from whatever regions overlap the
-  requested range; any bytes not covered by a region will raise an
+  requested range; any bytes not covered by a region will raise a
   ValueError.
 - The whole cache can be serialized to / loaded from a simple custom
   binary file format:
@@ -222,7 +222,7 @@ class RegioCache(Regio):
         with open(path, "rb") as f:
             header = f.read(len(FILE_HEADER))
             if header != FILE_HEADER:
-                raise ValueError( f"Not a valid skmap_cache_a file (bad header: {header!r})")
+                raise ValueError( f"Not a valid skelregio file (bad header: {header!r})")
 
             loaded: list[tuple[int, bytearray]] = []
             while True:
