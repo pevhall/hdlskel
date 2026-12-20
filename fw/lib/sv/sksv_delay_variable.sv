@@ -69,6 +69,21 @@
 // the run after the release present dst_vld_o = 0 (the reads of the cells
 // no push wrote yet), the first valid output is the word of the first push
 // delayed by DELAY_FIXED + ctrl of its cycle.
+//
+// The option USE_RD_DATA_RST_LAT (the parameter, the default 0 lets the
+// rd_data_rst_i of the ram follow rst_i alone, the behavior of the plain
+// reset above): with the option the module holds a counter loaded with
+// LATENCY while rst_i = 1 and counts it down on the LATENCY cycles after
+// the release. The hold extends the rd_data_rst_i of the ram with it: the
+// ram keeps its read data at zero while the counter runs and the reads of
+// the held cycles never enter the pipeline of the ram; the valid of a read
+// of a held cycle is blocked with it (the data of the ram is zero WITH the
+// rd_data_rst_i but the read of such a cycle would still mark a word valid
+// once the push counter of the module reaches the read distance). The
+// counter counts the cycles, ce_i does not gate it (the read port of the
+// ram runs every cycle too). With the option the module presents dst_data_o
+// zero and dst_vld_o = 0 on the LATENCY cycles after the release of rst_i
+// and on every cycle of a reset of the run.
 
 `default_nettype none
 
@@ -109,7 +124,12 @@ module sksv_delay_variable
   parameter int         DELAY_VARIABLE_W = 4,
   // the smallest legal value for the geometry of the ram (the recommendation
   // delay_fixed_recommend, the header: the read latency of the ram)
-  parameter int         DELAY_FIXED      = sksv_delay_variable_ipkg::delay_fixed_recommend(DELAY_VARIABLE_W + 4, DATA_W)
+  parameter int         DELAY_FIXED      = sksv_delay_variable_ipkg::delay_fixed_recommend(DELAY_VARIABLE_W + 4, DATA_W),
+  // the option of the reset hold (the header): the counter counting down
+  // LATENCY after the release keeps the rd_data_rst_i of the ram asserted
+  // and blocks the valid with it, zero data and dst_vld_o = 0 on the cycles
+  // of the hold
+  parameter bit         USE_RD_DATA_RST_LAT = 0
 ) (
   input  wire logic clk_i,
   input  wire logic rst_i,
@@ -135,6 +155,25 @@ module sksv_delay_variable
   // push counter, the header: once wr_cnt reaches it every read sees a
   // pushed cell and the count may stand still)
   localparam int CNT_W        = (RD_DIST_LAST >= DEPTH) ? ADDR_W + 2 : ADDR_W + 1;
+
+  // -------------------------------------------------------------------------
+  // the reset hold of the data path (the option USE_RD_DATA_RST_LAT, the
+  // header: the counter loaded with LATENCY while rst_i = 1, counting down
+  // every cycle after the release; the rd_data_rst_i of the ram holds with
+  // it, the reads of the held cycles never reach the output pipeline)
+  // -------------------------------------------------------------------------
+  wire rd_data_rst;
+  if (USE_RD_DATA_RST_LAT) begin : g_rst_hold
+    localparam int RCNT_W = $clog2(LATENCY + 1); // the width which holds LATENCY
+    logic [RCNT_W-1:0] rst_cnt;
+    always_ff @(posedge clk_i) begin
+      if (rst_i)              rst_cnt <= RCNT_W'(LATENCY);
+      else if (rst_cnt != '0) rst_cnt <= rst_cnt - RCNT_W'(1);
+    end
+    assign rd_data_rst = rst_i | (rst_cnt != '0);
+  end else begin : g_rst_hold_off
+    assign rd_data_rst = rst_i;
+  end
 
   // -------------------------------------------------------------------------
   // the write pointer and the push counter (both follow ce_i, the header)
@@ -173,7 +212,7 @@ module sksv_delay_variable
   // LATENCY - 1 cycles later, the comparison runs behind with it)
   // -------------------------------------------------------------------------
   logic vld_read;
-  assign vld_read = (wr_cnt >= CNT_W'(rd_dist)); // the saturation of wr_cnt at RD_DIST_LAST >= rd_dist makes the comparison absorbing once the whole buffer holds pushed words
+  assign vld_read = !rd_data_rst && (wr_cnt >= CNT_W'(rd_dist)); // the saturation of wr_cnt at RD_DIST_LAST >= rd_dist makes the comparison absorbing once the whole buffer holds pushed words; the read of a cycle the ram holds in reset never reaches the output (the option USE_RD_DATA_RST_LAT, the header)
 
   logic [LATENCY-1:0] vld_q;
   if (LATENCY == 1) begin : g_vld_l1
@@ -211,7 +250,7 @@ module sksv_delay_variable
     .rd_clk_i       (clk_i),
     .rd_en_i        (1'b1),
     .rd_addr_i      (rd_addr),
-    .rd_data_rst_i  (rst_i),
+    .rd_data_rst_i  (rd_data_rst),
     .rd_data_ce_i   (1'b1),
     .rd_data_vld_o  (), // unused (the valid of the module is the count of the pushes, the header: the valid of the ram knows nothing about the CONTENTS of the memory)
     .rd_data_o      (ram_data)

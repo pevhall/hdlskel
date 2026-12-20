@@ -4,8 +4,13 @@
 // Three instances cover the resolution matrix and the delay law
 // (DELAY = DELAY_FIXED + ctrl, the module header):
 //   * dut a : DELAY_VARIABLE_W 4, DATA_W 32, the AUTO ram style (the BLOCK
-//     resolution, the latency 2, the recommended DELAY_FIXED), ce_i tied 1,
-//     the control walks the whole range 0 .. 15, 40 cycles per value;
+//     resolution, the latency 2, the recommended DELAY_FIXED) WITH the
+//     reset hold option USE_RD_DATA_RST_LAT, ce_i tied 1, the control walks
+//     the whole range 0 .. 15 TWICE, 40 cycles per value; the testbench
+//     pulses the reset of this dut in the MIDDLE of the run (the re-reset
+//     of the full circular buffer in the ctrl = 0 phase of the second lap,
+//     the hold of the option after the release and the fresh nonzero push
+//     words of the guard restart);
 //   * dut b : DELAY_VARIABLE_W 2, DATA_W 16, RAM_STYLE ULTRA (the latency 2
 //     resolution) with an EXPLICIT DELAY_FIXED 3, the control and ce_i
 //     random (the lfsr);
@@ -31,8 +36,11 @@
 //      deep event pipeline: the ram presents the result of the read of the
 //      posedge p at the cycle p + LATENCY - 1 (the convention of
 //      sksv_ram_2port_simple, reference tb_ram_2port_simple), so the head
-//      of the pipeline is the event of the posedge c - LATENCY + 1; the
-//      data must be zero on the invalid cycles (the module gates it);
+//      of the pipeline is the event of the posedge c - LATENCY + 1; a read
+//      of a cycle the ram holds in reset (the reset of the dut or the hold
+//      counter of the option counting down after the release, the mirror
+//      rstc_a of the model) never reaches the output; the data must be zero
+//      on the invalid cycles (the module gates it);
 //   3. the PUSH of the posedge c (the write of the current src at the
 //      current pointer with the current ce) and the drive of the inputs
 //      for the posedge c+1.
@@ -57,6 +65,14 @@ module tb_delay_variable
 
   localparam int PH_LEN   = 40;  // cycles per control value of dut a
   localparam int CYC_STOP = 4000;
+  // the reset pulse of dut a (the negedges RST_A_AT .. RST_A_AT + RST_A_LEN
+  // - 1 hold the reset of the dut, so the posedges RST_A_AT + 1 ..
+  // RST_A_AT + RST_A_LEN run with it, the re-reset of the full buffer); it
+  // lands in the ctrl = 0 phase of the SECOND lap of the walk, the read
+  // distance 1, the corner where the guard restart of the push counter and
+  // the hold counter of the option restart together
+  localparam int RST_A_AT  = 653;
+  localparam int RST_A_LEN = 4;
 
   // -------------------------------------------------------------------------
   // the geometries (the same functions the module of the dut calls)
@@ -93,15 +109,17 @@ module tb_delay_variable
   // -------------------------------------------------------------------------
   logic [DVW_A-1:0] ctrl_a;
   logic [DATA_W_A-1:0] src_a;
+  logic rst_a;                 // the reset of the dut (the reset window and the pulse of the run)
   logic vld_a;
   logic [DATA_W_A-1:0] dst_a;
 
   sksv_delay_variable #(
     .RAM_STYLE        (ram_pkg::AUTO),
     .DATA_W           (DATA_W_A),
-    .DELAY_VARIABLE_W (DVW_A)
+    .DELAY_VARIABLE_W (DVW_A),
+    .USE_RD_DATA_RST_LAT (1)    // the reset hold option, the header of the module
   ) i_dut_a (
-    .clk_i (clk_i), .rst_i (~rst_n_i), .ce_i (1'b1),
+    .clk_i (clk_i), .rst_i (~rst_n_i || rst_a), .ce_i (1'b1),
     .ctrl_delay_variable_i (ctrl_a), .src_data_i (src_a),
     .dst_vld_o (vld_a), .dst_data_o (dst_a)
   );
@@ -147,7 +165,7 @@ module tb_delay_variable
   logic [DATA_W_B-1:0] mem_b [0:DEPTH_B-1];
   logic [DATA_W_C-1:0] mem_c [0:DEPTH_C-1];
 
-  int ptr_a = W0_A, cnt_a = 0, npsh_a = 0;
+  int ptr_a = W0_A, cnt_a = 0, npsh_a = 0, rstc_a = LAT_A;
   int ptr_b = W0_B, cnt_b = 0, npsh_b = 0;
   int ptr_c = W0_C, cnt_c = 0, npsh_c = 0;
 
@@ -158,7 +176,8 @@ module tb_delay_variable
   logic [DATA_W_B-1:0] evd_b [0:LAT_B-1];
   logic [DATA_W_C-1:0] evd_c [0:LAT_C-1];
 
-  // the phase machine of dut a (the control walk 0 .. 2^DVW_A-1)
+  // the phase machine of dut a (the control walk 0 .. 2^DVW_A-1 over TWO
+  // laps, the reset pulse of the second lap lands in the ctrl = 0 phase)
   int pha_cnt = 0, pha_idx = 0;
   bit a_done  = 0;
   // the measured lag of dut a per control value (push_count - push_index of
@@ -170,6 +189,7 @@ module tb_delay_variable
   int cyc    = 0;
   int errors = 0;
   int checks = 0;
+  bit rst_a_done = 0;          // the pulse of the reset of dut a has run
 
   function automatic int unsigned lfsr_step(input int unsigned s);
     s = s ^ (s << 13);
@@ -206,7 +226,7 @@ module tb_delay_variable
     if (!rst_n_i) begin
       // the model reset (the negedges of the reset window, the state the
       // posedge 9 the first posedge out of reset finds)
-      ptr_a = W0_A; cnt_a = 0; npsh_a = 0;
+      ptr_a = W0_A; cnt_a = 0; npsh_a = 0; rstc_a = LAT_A;
       ptr_b = W0_B; cnt_b = 0; npsh_b = 0;
       ptr_c = W0_C; cnt_c = 0; npsh_c = 0;
       for (int j = 0; j < LAT_A; j++) evv_a[j] = 1'b0;
@@ -219,7 +239,7 @@ module tb_delay_variable
       pha_cnt = 0; pha_idx = 0; a_done = 0;
       // the inputs of the posedge 9 (the module still holds its reset, the
       // values only matter for the first push and the first reads)
-      ctrl_a <= '0; src_a <= '0;
+      ctrl_a <= '0; src_a <= '0; rst_a <= 1'b0;
       ctrl_b <= '0; src_b <= '0; ce_b <= 1'b0;
       ctrl_c <= '1; src_c <= '0;
     end else begin
@@ -235,11 +255,16 @@ module tb_delay_variable
       // -------------------------------------------------------------------------
       // 1. the read events of the posedge cyc (the state BELOW the posedge:
       // the push of the posedge cyc has not run yet, the read_first of the
-      // xpm does not see it)
+      // xpm does not see it); the reset of the cycle CLEARS the valid
+      // pipeline of the module and the data pipeline of the ram at its
+      // posedge, the events still in the pipeline never arrive (the check
+      // of this cycle already presents the cleared 0)
       // -------------------------------------------------------------------------
+      if (rst_a) for (int j = 0; j < LAT_A; j++) evv_a[j] = 1'b0;
+
       rd_a = DFIX_A + int'(ctrl_a) - LAT_A + 1;
       adr_a = (ptr_a - rd_a) & (DEPTH_A - 1);
-      vld_ea = (cnt_a >= rd_a);
+      vld_ea = !(rst_a || (rstc_a != 0)) && (cnt_a >= rd_a); // the read of a cycle the ram holds in reset (the option USE_RD_DATA_RST_LAT, the header of the module) never reaches the output
       dat_ea = mem_a[adr_a];
 
       rd_b = DFIX_B + int'(ctrl_b) - LAT_B + 1;
@@ -282,10 +307,20 @@ module tb_delay_variable
       // inputs for the posedge cyc+1 (the source drives its push index, a
       // stalled source holds it)
       // -------------------------------------------------------------------------
-      mem_a[ptr_a] = src_a;
-      ptr_a = (ptr_a + 1) & (DEPTH_A - 1);
-      cnt_a++; npsh_a++;
-      src_a <= DATA_W_A'(npsh_a);
+      if (rst_a) begin
+        // the reset of the dut a reloads the pointer and the counters of
+        // the model as the module reloads his (the memory holds, the ram
+        // of the module is not cleared; the valid pipeline of the module
+        // and the data pipeline of the ram stand cleared since the clear
+        // of the first reset posedge above)
+        ptr_a = W0_A; cnt_a = 0; rstc_a = LAT_A;
+      end else begin
+        if (rstc_a != 0) rstc_a = rstc_a - 1; // the hold counter of the option counts the cycles, ce_i does not gate it
+        mem_a[ptr_a] = src_a;
+        ptr_a = (ptr_a + 1) & (DEPTH_A - 1);
+        cnt_a++; npsh_a++;
+        src_a <= DATA_W_A'(npsh_a);
+      end
 
       if (ce_b) begin
         mem_b[ptr_b] = src_b;
@@ -303,8 +338,8 @@ module tb_delay_variable
         pha_cnt++;
         if (pha_cnt >= PH_LEN) begin
           pha_cnt = 0;
-          if (pha_idx >= (1 << DVW_A) - 1) a_done = 1;
-          else begin pha_idx++; ctrl_a <= DVW_A'(pha_idx); end
+          if (pha_idx >= 2 * (1 << DVW_A) - 1) a_done = 1;
+          else begin pha_idx++; ctrl_a <= DVW_A'(pha_idx % (1 << DVW_A)); end
         end
       end
       // the control and the ce of dut b, the lfsr
@@ -312,6 +347,10 @@ module tb_delay_variable
       ctrl_b <= DVW_B'(lfsr_b);
       ce_b   <= (((lfsr_b >> 7) & 3) != 0);
       // the control of dut c stands at its maximum
+      // the reset pulse of dut a (the re-reset of the full buffer, the
+      // model follows it on the next cycle)
+      rst_a <= (cyc >= RST_A_AT) && (cyc < RST_A_AT + RST_A_LEN);
+      if (cyc == RST_A_AT + RST_A_LEN) rst_a_done = 1;
 
       // -------------------------------------------------------------------------
       // the end of the run
@@ -330,6 +369,7 @@ module tb_delay_variable
           end
         end
         if (!a_done) tb_error("a: the control walk did not finish");
+        if (!rst_a_done) tb_error("a: the reset pulse of the run did not run");
         if (errors != 0) $display("FAILED with %0d errors", errors);
         else             $display("PASSED with %0d checks", checks);
         $finish;
