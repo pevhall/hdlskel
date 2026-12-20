@@ -59,10 +59,13 @@ VERILATOR_ARGS="
   tb_main.cpp
 "
 
-# ./run.sh dump also writes tb_delay_variable.vcd (viewable with gtkwave)
+# ./run.sh dump also writes tb_delay_variable.vcd (viewable with gtkwave);
+# the extra arguments of the run reach the simulation, so ./run.sh dump
+# +notrace skips the wave of the dump build and ./run.sh dump
+# +trace_file=<name> names it (the harness of the dump build, tb_main.cpp)
 if [ "${1:-}" = "dump" ]; then
   VERILATOR_ARGS="$VERILATOR_ARGS --trace"
 fi
 
 verilator $VERILATOR_ARGS -Mdir obj_dir || exit 1
-./obj_dir/V$TOP
+./obj_dir/V$TOP "$@"
