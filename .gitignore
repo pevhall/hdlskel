@@ -30,3 +30,6 @@ results.xml
 # nvc work library created by the VHDL test bench runs
 # (nvc --work=hdlskel stores the analyzed units in ./hdlskel/)
 /hdlskel/
+
+# simulation copy of the xpm models, prepared by fw/tb/sv/xpm/prepare_xpm.sh
+fw/tb/sv/xpm/xpm_sim/

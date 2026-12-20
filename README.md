@@ -50,9 +50,9 @@ Two layers, both are usable on their own:
 | **regio** | raw byte read/write at a 32-bit address: TCP protocol + cache file | the `ramface` request/reply interface (`fw/lib/vhdl/ramface`, SV port `fw/lib/sv/ramface`) | `pip/regio` | `sw/lib/cpp/regio{,_tcp}` |
 | **skmap** | typed register map on top of regio: modules, registers, flags, external memories, asserts, tree of modules | `fw/lib/vhdl/skmap` (SV `sksv_skmap_module`) | `pip/skmap` | `sw/lib/cpp/skmap` |
 
-A guided first example — one small recipe, its generated VHDL design and
-Python driver, and a cocotb test bench running the two — is in
-[doc/example.md](doc/example.md).
+A guided first example — one small recipe, its generated VHDL design (and the
+SystemVerilog twin), the Python driver and a cocotb test bench running the
+two — is in [doc/example.md](doc/example.md).
 
 # SkMap
 

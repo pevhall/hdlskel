@@ -1,0 +1,236 @@
+// sksv_delay_variable.sv
+// Circular buffer delay line on top of sksv_ram_2port_simple: the word the
+// push of an enabled cycle (ce_i = 1) writes at the posedge t leaves the
+// module with dst_vld_o = 1 at the cycle t + DELAY, with
+//   DELAY = DELAY_FIXED + ctrl_delay_variable_i
+// so ctrl_delay_variable_i selects one delay among the
+//   DELAY_FIXED .. DELAY_FIXED + 2^DELAY_VARIABLE_W - 1
+// (the reference tb_delay_variable checks the law on the three resolutions
+// of the ram, AUTO, DISTRIBUTED-free ULTRA and an explicit DELAY_FIXED).
+//
+// The geometry (the functions of sksv_ram_2port_simple_ipkg, which the ram
+// of the module itself calls, so the module and the ram agree by
+// construction):
+//   * LATENCY is the read latency the AUTO selection of the ram picks for
+//     the geometry (the function behind the RD_LATENCY of the ram);
+//   * the read of the posedge p presents its result LATENCY - 1 cycles
+//     later (the convention of sksv_ram_2port_simple, reference
+//     tb_ram_2port_simple);
+//   * the read address of the cycle p is wr_pntr - rd_dist with
+//         rd_dist = DELAY_FIXED + ctrl_delay_variable_i - LATENCY + 1
+//     The write pointer advances one cell per push, so the read which
+//     reaches the cell of the push of the posedge t runs LATENCY - 1 cycles
+//     after that push minus... at the posedge t + rd_dist, and its result
+//     presents itself rd_dist + LATENCY - 1 = DELAY_FIXED + ctrl cycles
+//     after the push: the read pipeline of the ram cancels in rd_dist, the
+//     delay of the module is the fixed part plus the control.
+//
+// Two bounds follow, both verified in the final block below:
+//   * rd_dist >= 1, i.e. DELAY_FIXED >= LATENCY: the read of the pushed
+//     cell has to run strictly after the write posedge of the push (the
+//     read_first of the xpm reads the OLD content on a read of the same
+//     posedge as the write, a rd_dist of 0 would present the word of one
+//     lap of the buffer ago); the recommendation of delay_fixed_recommend
+//     is the smallest legal value, LATENCY;
+//   * rd_dist <= DEPTH - 1 on the whole control range: the read never
+//     wraps onto the cell the write of the same cycle occupies.
+//
+// The control: ctrl_delay_variable_i is the address generator of the read,
+// a stable cycle level (the read port runs every cycle, see below). With a
+// control stable over the delay window of a word the delay of the word is
+// DELAY_FIXED + ctrl of the cycle of its push; when the control moves, the
+// delay of a word is the one of the cycle which reads it out of the
+// buffer.
+//
+// The geometry of the circular buffer: the ram holds the DELAY_LAST =
+// DELAY_FIXED + 2^DELAY_VARIABLE_W - 1 last pushes, the address width
+// ADDR_W = DELAY_VARIABLE_W + 4 gives the depth 16 * 2^DELAY_VARIABLE_W,
+// one lap above the DELAY_LAST for every legal geometry.
+//
+// dst_vld_o marks the cycles which present a PUSHED word, dst_data_o is
+// zero in the cycles without a valid word. The valid of the ram is not
+// enough: the read port runs every cycle from the release of the reset on
+// and the first reads reach cells no push wrote yet. The module counts the
+// pushes of the run (wr_cnt, saturated once every cell of the buffer holds
+// a pushed word) and a read of the posedge p sees a pushed word exactly
+// when wr_cnt >= rd_dist of that cycle (wr_cnt counts the pushes STRICTLY
+// below p, the read_first of the xpm does not count the push of the same
+// posedge); the comparison runs LATENCY cycles behind, as the pipeline of
+// the ram, and drives dst_vld_o.
+//
+// ce_i gates the data path and follows the convention of sksv_delay_fixed:
+// the write pointer, the push counter and the write of the ram (the ena of
+// the xpm) follow ce_i = 1 only, so the delay counts the ENABLED cycles.
+// The read port runs every cycle (its enb ties to 1): between two enabled
+// pushes the pointer stands still and the module presents the same word of
+// the head of the read pipeline, valid, on every cycle.
+//
+// The reset clears the valid pipeline and the counters: the first cycles of
+// the run after the release present dst_vld_o = 0 (the reads of the cells
+// no push wrote yet), the first valid output is the word of the first push
+// delayed by DELAY_FIXED + ctrl of its cycle.
+
+`default_nettype none
+
+package sksv_delay_variable_ipkg;
+
+  import sksv_basic_pkg::*;
+  import ram_pkg::*;
+  import sksv_ram_2port_simple_ipkg::*;
+
+  // The DELAY_FIXED value which recommends itself for the geometry of the
+  // ram of a delay line of ADDR_W address bits and DATA_W data words (the
+  // same arguments the ram of the module receives): the read latency which
+  // the AUTO selection of the ram picks for the geometry (the latency_auto
+  // function behind the RD_LATENCY of sksv_ram_2port_simple). LATENCY is
+  // the SMALLEST legal DELAY_FIXED: the ram presents the result of a read
+  // LATENCY - 1 cycles after the read posedge and the read of the pushed
+  // cell runs at least one cycle after the push posedge, so the shortest
+  // reachable delay is the latency itself (see the header of the module).
+  function automatic int delay_fixed_recommend(
+    input int ADDR_W,
+    input int DATA_W
+  );
+    return latency_auto(ADDR_W, ram_style_auto(ADDR_W, DATA_W, ADDR_W, DATA_W, ram_pkg::AUTO), sksv_ram_2port_simple_ipkg::LATENCY_AUTO);
+  endfunction
+
+endpackage
+
+`default_nettype wire
+`default_nettype none
+
+module sksv_delay_variable
+  import sksv_basic_pkg::*;
+  import ram_pkg::*;
+  import sksv_ram_2port_simple_ipkg::*;
+  import sksv_delay_variable_ipkg::*; #(
+  parameter ram_style_e RAM_STYLE        = ram_pkg::AUTO,
+  parameter int         DATA_W           = 32,
+  parameter int         DELAY_VARIABLE_W = 4,
+  // the smallest legal value for the geometry of the ram (the recommendation
+  // delay_fixed_recommend, the header: the read latency of the ram)
+  parameter int         DELAY_FIXED      = sksv_delay_variable_ipkg::delay_fixed_recommend(DELAY_VARIABLE_W + 4, DATA_W)
+) (
+  input  wire logic clk_i,
+  input  wire logic rst_i,
+  input  wire logic ce_i, // clock enable
+
+  input  wire logic [DELAY_VARIABLE_W-1:0] ctrl_delay_variable_i,
+  input  wire logic [DATA_W-1:0]           src_data_i,
+
+  output logic                             dst_vld_o,
+  output logic [DATA_W-1:0]                dst_data_o
+);
+
+  // -------------------------------------------------------------------------
+  // the geometry of the circular buffer (the header)
+  // -------------------------------------------------------------------------
+  localparam int ADDR_W       = DELAY_VARIABLE_W + 4;             // the address width
+  localparam int DEPTH        = 1 << ADDR_W;                      // the depth
+  localparam int LATENCY      = latency_auto(ADDR_W, ram_style_auto(ADDR_W, DATA_W, ADDR_W, DATA_W, RAM_STYLE), sksv_ram_2port_simple_ipkg::LATENCY_AUTO);
+  localparam int DELAY_LAST   = DELAY_FIXED + (1 << DELAY_VARIABLE_W) - 1; // the longest delay (ctrl all ones)
+  localparam int RD_DIST_LAST = DELAY_LAST - LATENCY + 1;         // the deepest read distance (ctrl all ones)
+
+  // the width which counts up to RD_DIST_LAST (the saturation value of the
+  // push counter, the header: once wr_cnt reaches it every read sees a
+  // pushed cell and the count may stand still)
+  localparam int CNT_W        = (RD_DIST_LAST >= DEPTH) ? ADDR_W + 2 : ADDR_W + 1;
+
+  // -------------------------------------------------------------------------
+  // the write pointer and the push counter (both follow ce_i, the header)
+  // -------------------------------------------------------------------------
+  logic [ADDR_W-1:0] wr_pntr;
+  logic [CNT_W-1:0]  wr_cnt;
+
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      wr_pntr <= ADDR_W'(DELAY_LAST + 1); // the offset which keeps the first
+                                          // reads below the first pushes
+      wr_cnt  <= '0;
+    end else begin
+      if (ce_i) begin
+        wr_pntr <= wr_pntr + ADDR_W'(1);
+        if (wr_cnt < CNT_W'(RD_DIST_LAST)) wr_cnt <= wr_cnt + CNT_W'(1); // the saturation, the header
+      end
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // the read address (the header: rd_dist = DELAY_FIXED + ctrl - LATENCY + 1,
+  // the read which reaches the cell of the push of the posedge t runs the
+  // rd_dist enabled cycles later, the result presents itself LATENCY - 1
+  // cycles after that read)
+  // -------------------------------------------------------------------------
+  wire [ADDR_W-1:0] rd_dist;
+  assign rd_dist = ADDR_W'(DELAY_FIXED - LATENCY + 1) + ADDR_W'(ctrl_delay_variable_i);
+  wire [ADDR_W-1:0] rd_addr;
+  assign rd_addr = wr_pntr - rd_dist; // the wrap of the circular buffer, the headroom of the final check below
+
+  // -------------------------------------------------------------------------
+  // the valid of the output (the header: the read of the posedge p sees a
+  // pushed cell exactly when wr_cnt, the pushes strictly below p, reaches
+  // rd_dist of that cycle; the pipeline of the ram presents the result
+  // LATENCY - 1 cycles later, the comparison runs behind with it)
+  // -------------------------------------------------------------------------
+  logic vld_read;
+  assign vld_read = (wr_cnt >= CNT_W'(rd_dist)); // the saturation of wr_cnt at RD_DIST_LAST >= rd_dist makes the comparison absorbing once the whole buffer holds pushed words
+
+  logic [LATENCY-1:0] vld_q;
+  if (LATENCY == 1) begin : g_vld_l1
+    always_ff @(posedge clk_i) begin
+      if (rst_i) vld_q <= '0;
+      else       vld_q[0] <= vld_read;
+    end
+  end else begin : g_vld_lgt1
+    always_ff @(posedge clk_i) begin
+      if (rst_i) vld_q <= '0;
+      else       vld_q <= {vld_q[LATENCY-2:0], vld_read};
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // the ram (the read port runs every cycle, the write port with ce_i)
+  // -------------------------------------------------------------------------
+  logic [DATA_W-1:0] ram_data;
+
+  sksv_ram_2port_simple #(
+    .WR_ADDR_W      (ADDR_W),
+    .WR_DATA_W      (DATA_W),
+    .RD_ADDR_W      (ADDR_W),
+    .RD_DATA_W      (DATA_W),
+    .USE_RD_DATA_CE (0),
+    .RD_LATENCY     (sksv_ram_2port_simple_ipkg::LATENCY_AUTO),
+    .RAM_STYLE      (RAM_STYLE)
+  ) i_ram (
+    .wr_clk_i       (clk_i),
+    .wr_en_i        (ce_i),
+    .wr_addr_i      (wr_pntr),
+    .wr_wren_i      ('1),
+    .wr_data_i      (src_data_i),
+
+    .rd_clk_i       (clk_i),
+    .rd_en_i        (1'b1),
+    .rd_addr_i      (rd_addr),
+    .rd_data_rst_i  (rst_i),
+    .rd_data_ce_i   (1'b1),
+    .rd_data_vld_o  (), // unused (the valid of the module is the count of the pushes, the header: the valid of the ram knows nothing about the CONTENTS of the memory)
+    .rd_data_o      (ram_data)
+  );
+
+  // the output (the data zero without a valid word, the header)
+  assign dst_vld_o  = vld_q[LATENCY-1];
+  assign dst_data_o = dst_vld_o ? ram_data : '0;
+
+  // -------------------------------------------------------------------------
+  // elaboration checks (a final block, the convention of the library)
+  // -------------------------------------------------------------------------
+  final begin
+    if (DELAY_FIXED < LATENCY)
+      $fatal(1, "sksv_delay_variable: DELAY_FIXED = %0d below the read latency %0d of the ram of the geometry, the shortest reachable delay is the latency itself (a read of the cell of a push has to run after the push posedge, the read_first of the xpm)", DELAY_FIXED, LATENCY);
+    if (RD_DIST_LAST > DEPTH - 1)
+      $fatal(1, "sksv_delay_variable: the oldest read of the circular buffer (the read distance %0d, DELAY_FIXED = %0d with DELAY_VARIABLE_W = %0d) would reach the cell the write of the same cycle occupies (the depth %0d of the address width %0d)", RD_DIST_LAST, DELAY_FIXED, DELAY_VARIABLE_W, DEPTH, ADDR_W);
+  end
+
+endmodule
+
+`default_nettype wire
