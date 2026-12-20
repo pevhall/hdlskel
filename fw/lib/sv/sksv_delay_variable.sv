@@ -51,12 +51,22 @@
 // zero in the cycles without a valid word. The valid of the ram is not
 // enough: the read port runs every cycle from the release of the reset on
 // and the first reads reach cells no push wrote yet. The module counts the
-// pushes of the run (wr_cnt, saturated once every cell of the buffer holds
-// a pushed word) and a read of the posedge p sees a pushed word exactly
-// when wr_cnt >= rd_dist of that cycle (wr_cnt counts the pushes STRICTLY
-// below p, the read_first of the xpm does not count the push of the same
-// posedge); the comparison runs LATENCY cycles behind, as the pipeline of
-// the ram, and drives dst_vld_o.
+// pushes of the run with the counter wr_cnt which counts DOWN from the
+// zero, one decrement per push into the negative counts (the count down
+// THROUGH the zero with the msb as the flag, the idiom of agent.md, the
+// same as the hold counter of the option below), and a read of the posedge
+// p sees a pushed word exactly when the pushes reach the read distance of
+// that cycle, the NEGATIVE msb test: the msb of the sum rd_dist - 1 with
+// wr_cnt is 1 exactly when the pushes reach rd_dist, no magnitude
+// comparison (wr_cnt counts the pushes STRICTLY below p, the read_first of
+// the xpm does not count the push of the same posedge); the test runs
+// LATENCY cycles behind, as the pipeline of the ram, and drives dst_vld_o.
+// The count stands still once its sum with the constant RD_DIST_LAST (the
+// deepest read distance) turns negative: from that many pushes on the test
+// is true for every control and the counter has nothing left to count, the
+// stand still which keeps the negative count from the wrap over the most
+// negative count back to a non-negative one (a free count down would
+// silently drop the guard).
 //
 // ce_i gates the data path and follows the convention of sksv_delay_fixed:
 // the write pointer, the push counter and the write of the ram (the ena of
@@ -158,9 +168,11 @@ module sksv_delay_variable
   localparam int DELAY_LAST   = DELAY_FIXED + (1 << DELAY_VARIABLE_W) - 1; // the longest delay (ctrl all ones)
   localparam int RD_DIST_LAST = DELAY_LAST - LATENCY + 1;         // the deepest read distance (ctrl all ones)
 
-  // the width which counts up to RD_DIST_LAST (the saturation value of the
-  // push counter, the header: once wr_cnt reaches it every read sees a
-  // pushed cell and the count may stand still)
+  // the width of the signed push counter and its sums: the most negative
+  // count is -(RD_DIST_LAST + 1) and the headroom check below keeps
+  // RD_DIST_LAST + 1 <= DEPTH = 2^ADDR_W, so ADDR_W + 1 bits hold the
+  // signed range [-DEPTH, DEPTH - 1] which covers every count and every
+  // guard sum of the module
   localparam int CNT_W        = (RD_DIST_LAST >= DEPTH) ? ADDR_W + 2 : ADDR_W + 1;
 
   // -------------------------------------------------------------------------
@@ -186,10 +198,24 @@ module sksv_delay_variable
   end
 
   // -------------------------------------------------------------------------
-  // the write pointer and the push counter (both follow ce_i, the header)
+  // the write pointer and the push counter (both follow ce_i, the header).
+  // the push counter counts DOWN from the zero, one decrement per push into
+  // the negative counts, the msb of its sum with a constant the flag, no
+  // comparison with a value anywhere (the idiom of agent.md, the same as
+  // the hold counter of the option below)
   // -------------------------------------------------------------------------
   logic [ADDR_W-1:0] wr_pntr;
   logic [CNT_W-1:0]  wr_cnt;
+
+  // the sum with the constant RD_DIST_LAST: its msb is 0 while the pushes
+  // stay below RD_DIST_LAST + 1, from that many pushes on the valid test
+  // below holds for EVERY control (the read distance never exceeds
+  // RD_DIST_LAST, the elaboration check below) and the count has nothing
+  // left to count; the count stands still with the negative sum, the wrap
+  // over the most negative count back to a non-negative one would silently
+  // drop the valid guard of a long run (the header)
+  wire [CNT_W-1:0] cnt_last_sum;
+  assign cnt_last_sum = wr_cnt + CNT_W'(RD_DIST_LAST);
 
   always_ff @(posedge clk_i) begin
     if (rst_i) begin
@@ -199,7 +225,7 @@ module sksv_delay_variable
     end else begin
       if (ce_i) begin
         wr_pntr <= wr_pntr + ADDR_W'(1);
-        if (wr_cnt < CNT_W'(RD_DIST_LAST)) wr_cnt <= wr_cnt + CNT_W'(1); // the saturation, the header
+        if (!cnt_last_sum[CNT_W-1]) wr_cnt <= wr_cnt - CNT_W'(1); // the count down THROUGH the zero (the plain overflow below it), standing still on the negative sum (the header)
       end
     end
   end
@@ -217,12 +243,18 @@ module sksv_delay_variable
 
   // -------------------------------------------------------------------------
   // the valid of the output (the header: the read of the posedge p sees a
-  // pushed cell exactly when wr_cnt, the pushes strictly below p, reaches
-  // rd_dist of that cycle; the pipeline of the ram presents the result
-  // LATENCY - 1 cycles later, the comparison runs behind with it)
+  // pushed cell exactly when the pushes strictly below p reach rd_dist of
+  // that cycle; wr_cnt is the number of pushes NEGATED, so the test is the
+  // sign of the sum wr_cnt + rd_dist - 1, negative exactly when the pushes
+  // pass rd_dist - 1, the msb the flag of the count down idiom (agent.md);
+  // the pipeline of the ram presents the result LATENCY - 1 cycles later,
+  // the test runs behind with it)
   // -------------------------------------------------------------------------
+  wire [CNT_W-1:0] vld_sum;
+  assign vld_sum = wr_cnt + (CNT_W'(rd_dist) - CNT_W'(1)); // the signed range [-DEPTH, DEPTH - 1] covers it (the CNT_W comment)
+
   logic vld_read;
-  assign vld_read = !rd_data_rst && (wr_cnt >= CNT_W'(rd_dist)); // the saturation of wr_cnt at RD_DIST_LAST >= rd_dist makes the comparison absorbing once the whole buffer holds pushed words; the read of a cycle the ram holds in reset never reaches the output (the option USE_RD_DATA_RST_LAT, the header)
+  assign vld_read = !rd_data_rst && vld_sum[CNT_W-1]; // the msb the sign of the sum: the negative sum the pushed word (the header); the read of a cycle the ram holds in reset never reaches the output (the option USE_RD_DATA_RST_LAT, the header)
 
   logic [LATENCY-1:0] vld_q;
   if (LATENCY == 1) begin : g_vld_l1

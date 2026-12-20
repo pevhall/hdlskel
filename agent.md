@@ -262,6 +262,28 @@ stay accepted as aliases in the python and the c++ cli), `ModuleUnkowen`,
 by generated code, the C++ port and the tests. Grep **both spellings** before
 "fixing" one, and do not rename casually; if you must, regenerate everything.
 
+**Counters count DOWN and underflow into the negative; the msb is the flag.** An RTL
+expiry or warm-up condition is never a magnitude comparison of a counter with
+zero or with a constant. Load the counter (with the value, or with 0 for a
+count-of-events), **decrement** every tick — the tick that crosses zero is the
+plain two's-complement underflow, no special case — and read the expiry from
+the **msb (the sign bit)** of the counter or of the counter's sum with the
+constant threshold: `pushes >= K` becomes `msb(-pushes + K - 1) == 1`, one
+adder and one wire, no comparator. Two rules come with the idiom: **(1) the
+counter must stand still once expired** — a free-running count down wraps from
+the most negative count back to a non-negative one and silently re-triggers the
+expiry flag (the freeze condition is the same sign-bit trick, on the sum with
+the constant that bounds the count), and **(2) the width must keep every count
+and every guard sum inside the signed range** `[-2^(W-1), 2^(W-1)-1]` (the
+elaboration checks of the modules guarantee it). The carrier is
+`fw/lib/sv/sksv_delay_variable.sv`: the reset hold counter of the option
+(loaded `LATENCY - 1`, the hold is the non-negative counts, it freezes on the
+first negative) and the push counter `wr_cnt` (down from 0, the valid test is
+the msb of `wr_cnt + rd_dist - 1`, it freezes on the negative of its sum with
+`RD_DIST_LAST`); a test bench models these from the spec with plain ints, so
+the bit trick is cross-checked, not mirrored. Read this paragraph before
+"simplifying" one of those counters back to an up-count with a `>=`.
+
 **Long explanatory comments are wanted.** The repo's style is heavy, prose-like
 commenting (see the recipe toml, `test/data/generate_test_skmap_files.sh`,
 `sw/test/test_skmap_file.sh`, `skmap_ui`'s README): comments explain *why* and
