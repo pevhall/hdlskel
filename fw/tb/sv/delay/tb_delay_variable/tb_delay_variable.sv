@@ -165,7 +165,7 @@ module tb_delay_variable
   logic [DATA_W_B-1:0] mem_b [0:DEPTH_B-1];
   logic [DATA_W_C-1:0] mem_c [0:DEPTH_C-1];
 
-  int ptr_a = W0_A, cnt_a = 0, npsh_a = 0, rstc_a = LAT_A;
+  int ptr_a = W0_A, cnt_a = 0, npsh_a = 0, rstc_a = LAT_A - 1; // rstc_a: the mirror of the hold counter of the option (the module counts down THROUGH the zero with the sign bit as the expiry flag, the model an int: the hold while >= 0, frozen on the negative count)
   int ptr_b = W0_B, cnt_b = 0, npsh_b = 0;
   int ptr_c = W0_C, cnt_c = 0, npsh_c = 0;
 
@@ -226,7 +226,7 @@ module tb_delay_variable
     if (!rst_n_i) begin
       // the model reset (the negedges of the reset window, the state the
       // posedge 9 the first posedge out of reset finds)
-      ptr_a = W0_A; cnt_a = 0; npsh_a = 0; rstc_a = LAT_A;
+      ptr_a = W0_A; cnt_a = 0; npsh_a = 0; rstc_a = LAT_A - 1;
       ptr_b = W0_B; cnt_b = 0; npsh_b = 0;
       ptr_c = W0_C; cnt_c = 0; npsh_c = 0;
       for (int j = 0; j < LAT_A; j++) evv_a[j] = 1'b0;
@@ -264,7 +264,7 @@ module tb_delay_variable
 
       rd_a = DFIX_A + int'(ctrl_a) - LAT_A + 1;
       adr_a = (ptr_a - rd_a) & (DEPTH_A - 1);
-      vld_ea = !(rst_a || (rstc_a != 0)) && (cnt_a >= rd_a); // the read of a cycle the ram holds in reset (the option USE_RD_DATA_RST_LAT, the header of the module) never reaches the output
+      vld_ea = !(rst_a || (rstc_a >= 0)) && (cnt_a >= rd_a); // the read of a cycle the ram holds in reset (the option USE_RD_DATA_RST_LAT, the header of the module) never reaches the output
       dat_ea = mem_a[adr_a];
 
       rd_b = DFIX_B + int'(ctrl_b) - LAT_B + 1;
@@ -313,9 +313,9 @@ module tb_delay_variable
         // of the module is not cleared; the valid pipeline of the module
         // and the data pipeline of the ram stand cleared since the clear
         // of the first reset posedge above)
-        ptr_a = W0_A; cnt_a = 0; rstc_a = LAT_A;
+        ptr_a = W0_A; cnt_a = 0; rstc_a = LAT_A - 1;
       end else begin
-        if (rstc_a != 0) rstc_a = rstc_a - 1; // the hold counter of the option counts the cycles, ce_i does not gate it
+        if (rstc_a >= 0) rstc_a = rstc_a - 1; // the hold counter counts the cycles (ce_i does not gate it), down THROUGH the zero, standing still on the negative count (the expiry, the mirror of the sign bit of the module)
         mem_a[ptr_a] = src_a;
         ptr_a = (ptr_a + 1) & (DEPTH_A - 1);
         cnt_a++; npsh_a++;

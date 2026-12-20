@@ -73,13 +73,20 @@
 // The option USE_RD_DATA_RST_LAT (the parameter, the default 0 lets the
 // rd_data_rst_i of the ram follow rst_i alone, the behavior of the plain
 // reset above): with the option the module holds a counter loaded with
-// LATENCY while rst_i = 1 and counts it down on the LATENCY cycles after
-// the release. The hold extends the rd_data_rst_i of the ram with it: the
-// ram keeps its read data at zero while the counter runs and the reads of
-// the held cycles never enter the pipeline of the ram; the valid of a read
-// of a held cycle is blocked with it (the data of the ram is zero WITH the
-// rd_data_rst_i but the read of such a cycle would still mark a word valid
-// once the push counter of the module reaches the read distance). The
+// LATENCY - 1 while rst_i = 1, counting it down on every cycle after the
+// release. The count runs THROUGH the zero into the negative counts (the
+// plain overflow of a binary count below zero), the msb of the counter is
+// the EXPIRY flag of the hold: the hold is active while the msb is 0, the
+// non-negative counts LATENCY - 1 .. 0 are the LATENCY cycles of the hold,
+// no comparison with zero anywhere. The counter stands still from the
+// expiry on (a free count down would wrap over the most negative count
+// back to a non-negative one and would start the hold again), the next
+// reset loads it. The hold extends the rd_data_rst_i of the ram with it:
+// the ram keeps its read data at zero while the counter runs and the reads
+// of the held cycles never enter the pipeline of the ram; the valid of a
+// read of a held cycle is blocked with it (the data of the ram is zero WITH
+// the rd_data_rst_i but the read of such a cycle would still mark a word
+// valid once the push counter of the module reaches the read distance). The
 // counter counts the cycles, ce_i does not gate it (the read port of the
 // ram runs every cycle too). With the option the module presents dst_data_o
 // zero and dst_vld_o = 0 on the LATENCY cycles after the release of rst_i
@@ -158,19 +165,22 @@ module sksv_delay_variable
 
   // -------------------------------------------------------------------------
   // the reset hold of the data path (the option USE_RD_DATA_RST_LAT, the
-  // header: the counter loaded with LATENCY while rst_i = 1, counting down
-  // every cycle after the release; the rd_data_rst_i of the ram holds with
-  // it, the reads of the held cycles never reach the output pipeline)
+  // header: the counter loaded with LATENCY - 1 counting down THROUGH the
+  // zero, the msb the expiry flag of the hold, no comparison with zero;
+  // the rd_data_rst_i of the ram holds with it, the reads of the held
+  // cycles never reach the output pipeline)
   // -------------------------------------------------------------------------
   wire rd_data_rst;
   if (USE_RD_DATA_RST_LAT) begin : g_rst_hold
-    localparam int RCNT_W = $clog2(LATENCY + 1); // the width which holds LATENCY
+    // the width of the signed count: the msb the sign, the other bits carry
+    // the value LATENCY - 1 ($clog2(LATENCY) bits for the count itself)
+    localparam int RCNT_W = $clog2(LATENCY) + 1;
     logic [RCNT_W-1:0] rst_cnt;
     always_ff @(posedge clk_i) begin
-      if (rst_i)              rst_cnt <= RCNT_W'(LATENCY);
-      else if (rst_cnt != '0) rst_cnt <= rst_cnt - RCNT_W'(1);
+      if (rst_i)                   rst_cnt <= RCNT_W'(LATENCY - 1); // the signed LATENCY - 1, the msb 0
+      else if (!rst_cnt[RCNT_W-1]) rst_cnt <= rst_cnt - RCNT_W'(1); // count down while non-negative; the count of 0 runs over the plain binary overflow to the -1 (the msb 1), the expiry; the stand still from there on (the header: a free count down would wrap back to a non-negative count and would restart the hold)
     end
-    assign rd_data_rst = rst_i | (rst_cnt != '0);
+    assign rd_data_rst = rst_i | ~rst_cnt[RCNT_W-1]; // the hold while the count is non-negative, the msb the expiry flag
   end else begin : g_rst_hold_off
     assign rd_data_rst = rst_i;
   end
