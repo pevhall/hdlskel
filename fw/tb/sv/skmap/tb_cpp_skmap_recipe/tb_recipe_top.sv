@@ -24,6 +24,9 @@
 module tb_recipe_top
   import sksv_basic_pkg::*;
   import sksv_ramface_pkg::*;
+  // the ipkg package of the generated module (same file as the module, the
+  // recipe constants can not change and are used here for the port widths)
+  import recipe_test_bench_module_ipkg::*;
   #(
   // ---------------------------------------------------------------------------
   // the geometry parameters, the values of the vhdl run.py generics
@@ -49,7 +52,7 @@ module tb_recipe_top
   parameter bit FLAGK2 = 1'b1,
   // derived widths (the same expressions the generated module uses for its
   // ports; a local copy for the plain top signals)
-  parameter int unsigned REG_S_RC_W       = sksv_basic_pkg::ceil_div(33, 5), // INT_33 = 33
+  parameter int unsigned REG_S_RC_W       = sksv_basic_pkg::ceil_div(INT_33, 5), // INT_33 from the ipkg package
   parameter int unsigned MEM_RW_ADDR_W    = (MEM_RW_LEN <= 1) ? 1 : $clog2(MEM_RW_LEN),
   parameter int unsigned MEM_RO_ADDR_W_MAX = (((2 ** MEM_RO_ADDR_W) <= 1) ? 1 : $clog2(2 ** MEM_RO_ADDR_W))
 ) (

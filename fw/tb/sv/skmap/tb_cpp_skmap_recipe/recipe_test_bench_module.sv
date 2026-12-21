@@ -17,18 +17,48 @@
 // skhd_skmap_map_acc_pkg byte placement and of the layout rules the python / c++
 // drivers apply, so the addresses of the generated drivers are exactly these.
 //
+// The ipkg values of the recipe are emitted as a recipe_test_bench_module_ipkg
+// package ahead of the module (the twin of the vhdl recipe_test_bench_module_ipkg):
+// toml constants can never change, so they are package localparams, not
+// overridable parameters, and any file of the project can import them.
+
+`default_nettype none
+
+// The ipkg package of the recipe (the twin of the vhdl recipe_test_bench_module_ipkg):
+// the ipkg constants of the toml and the size reservations of fw_opts are
+// package localparams: they can never change (they are not overridable
+// parameters) and they can be used outside the module (a test bench computes
+// its widths with them). The module below imports the package, so its
+// parameters, ports and body resolve the names exactly as before.
+package recipe_test_bench_module_ipkg;
+  localparam int INT_1 = 1;
+  localparam int INT_2 = 2;
+  localparam int INT_16 = (INT_2 * 8);
+  localparam int INT_11 = 11;
+  localparam int INT_33 = (INT_11 * 3);
+  localparam int INT_TEST = $clog2((INT_11 + sksv_basic_pkg::ceil_div(((1 + (INT_11 * 3)) - 2), INT_2)));
+  localparam string STR_TESTING = "TESTING";
+  // RW mutliple
+  localparam int RW_MULT = 2;
+
+  // size reservations (recipe fw_opts, replica of the vhdl ipkg constants)
+  localparam int unsigned SKMAP_SIZE_RESERVED           = 4096;
+  localparam int unsigned SKMAP_SIZE_RESERVED_BASE_REGS = sksv_skmap_pkg::SKMAP_SIZE_RESERVED_DEFAULT;
+
+endpackage
+
 // Like the packages of the library, this module keeps its imports at module
 // scope (IEEE 1800-2017 §26.3, the header list before the #): they reach the
 // ports and parameters above and do not leak into the compilation unit.
 // hdldepends orders the files of a project over these imports, so a file which
-// uses the symbols of sksv_basic_pkg / sksv_ramface_pkg / sksv_skmap_pkg names them here.
-
-`default_nettype none
+// uses the symbols of sksv_basic_pkg / sksv_ramface_pkg / sksv_skmap_pkg /
+// recipe_test_bench_module_ipkg names them here.
 
 module recipe_test_bench_module
   import sksv_basic_pkg::*;
   import sksv_ramface_pkg::*;
-  import sksv_skmap_pkg::*; #(
+  import sksv_skmap_pkg::*;
+  import recipe_test_bench_module_ipkg::*; #(
   // skmap geometry and ramface bus (the vhdl generics of the generated module)
   parameter int unsigned BASE_ADDR              = 0,
   parameter int unsigned SKMAP_KIDS_LEN         = 0,
@@ -46,14 +76,6 @@ module recipe_test_bench_module
   parameter int unsigned RAMFACE_LATENCY         =
       (((sksv_ramface_pkg::RAMFACE_REGS_LATENCY) > ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? (sksv_ramface_pkg::RAMFACE_REGS_LATENCY) : ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY))) > ((MEM_RO_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? ((sksv_ramface_pkg::RAMFACE_REGS_LATENCY) > ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)) ? (sksv_ramface_pkg::RAMFACE_REGS_LATENCY) : ((MEM_RW_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY))) : ((MEM_RO_LATENCY + sksv_ramface_pkg::RAMFACE_RQST_LOCAL_DECODE_LATENCY)))
       + sksv_ramface_pkg::ramface_rply_combine_get_latency(4),
-  parameter int INT_1 = 1,
-  parameter int INT_2 = 2,
-  parameter int INT_16 = (INT_2 * 8),
-  parameter int INT_11 = 11,
-  parameter int INT_33 = (INT_11 * 3),
-  parameter int INT_TEST = $clog2((INT_11 + sksv_basic_pkg::ceil_div(((1 + (INT_11 * 3)) - 2), INT_2))),
-  // RW mutliple
-  parameter int RW_MULT = 2,
   //! RO length
   parameter int unsigned RO_LEN = 0,
   //! RO value width
@@ -216,9 +238,6 @@ module recipe_test_bench_module
     return priv_ceil_multiple(pos, align);
   endfunction
 
-  // size reservations (recipe fw_opts, replica of the vhdl ipkg constants)
-  localparam int unsigned SKMAP_SIZE_RESERVED           = 4096;
-  localparam int unsigned SKMAP_SIZE_RESERVED_BASE_REGS = sksv_skmap_pkg::SKMAP_SIZE_RESERVED_DEFAULT;
   // -------------------------------------------------------------------------
   // byte chain of the constant registers (relative to the start of the k
   // image, which is placed after head ++ kids ++ sub)

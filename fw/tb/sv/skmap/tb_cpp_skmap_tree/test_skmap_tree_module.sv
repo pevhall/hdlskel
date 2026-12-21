@@ -17,18 +17,40 @@
 // skhd_skmap_map_acc_pkg byte placement and of the layout rules the python / c++
 // drivers apply, so the addresses of the generated drivers are exactly these.
 //
+// The ipkg values of the recipe are emitted as a test_skmap_tree_module_ipkg
+// package ahead of the module (the twin of the vhdl test_skmap_tree_module_ipkg):
+// toml constants can never change, so they are package localparams, not
+// overridable parameters, and any file of the project can import them.
+
+`default_nettype none
+
+// The ipkg package of the recipe (the twin of the vhdl test_skmap_tree_module_ipkg):
+// the ipkg constants of the toml and the size reservations of fw_opts are
+// package localparams: they can never change (they are not overridable
+// parameters) and they can be used outside the module (a test bench computes
+// its widths with them). The module below imports the package, so its
+// parameters, ports and body resolve the names exactly as before.
+package test_skmap_tree_module_ipkg;
+  // (the recipe has no ipkg values)
+
+  // size reservations (recipe fw_opts, replica of the vhdl ipkg constants)
+  localparam int unsigned SKMAP_SIZE_RESERVED           = sksv_skmap_pkg::SKMAP_SIZE_RESERVED_DEFAULT;
+  localparam int unsigned SKMAP_SIZE_RESERVED_BASE_REGS = sksv_skmap_pkg::SKMAP_SIZE_RESERVED_DEFAULT;
+
+endpackage
+
 // Like the packages of the library, this module keeps its imports at module
 // scope (IEEE 1800-2017 §26.3, the header list before the #): they reach the
 // ports and parameters above and do not leak into the compilation unit.
 // hdldepends orders the files of a project over these imports, so a file which
-// uses the symbols of sksv_basic_pkg / sksv_ramface_pkg / sksv_skmap_pkg names them here.
-
-`default_nettype none
+// uses the symbols of sksv_basic_pkg / sksv_ramface_pkg / sksv_skmap_pkg /
+// test_skmap_tree_module_ipkg names them here.
 
 module test_skmap_tree_module
   import sksv_basic_pkg::*;
   import sksv_ramface_pkg::*;
-  import sksv_skmap_pkg::*; #(
+  import sksv_skmap_pkg::*;
+  import test_skmap_tree_module_ipkg::*; #(
   // skmap geometry and ramface bus (the vhdl generics of the generated module)
   parameter int unsigned BASE_ADDR              = 0,
   parameter int unsigned SKMAP_KIDS_LEN         = 0,
@@ -144,9 +166,6 @@ module test_skmap_tree_module
     return priv_ceil_multiple(pos, align);
   endfunction
 
-  // size reservations (recipe fw_opts, replica of the vhdl ipkg constants)
-  localparam int unsigned SKMAP_SIZE_RESERVED           = sksv_skmap_pkg::SKMAP_SIZE_RESERVED_DEFAULT;
-  localparam int unsigned SKMAP_SIZE_RESERVED_BASE_REGS = sksv_skmap_pkg::SKMAP_SIZE_RESERVED_DEFAULT;
   // -------------------------------------------------------------------------
   // byte chain of the constant registers (relative to the start of the k
   // image, which is placed after head ++ kids ++ sub)

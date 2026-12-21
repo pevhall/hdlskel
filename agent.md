@@ -43,10 +43,11 @@ fw/                       firmware (hardware side)
   lib/sv/                 SystemVerilog port, every unit `sksv_` prefixed:
                           pkg/sksv_basic_pkg.sv (the general maths, replica of
                           vhdl skhd_basic_pkg), the general purpose modules at the top
-                          level (sksv_delay_fixed, sksv_mux_1hot,
+                          level (sksv_mux_1hot,
                           sksv_reduce_bitwise_tree, sksv_reduce_num_tree — no
                           `ramface` in their names, they know nothing about the
-                          ram protocol), ramface/sksv_ramface_* (the ramface
+                          ram protocol), delay/sksv_delay_fixed and
+                          delay/sksv_delay_variable, ramface/sksv_ramface_* (the ramface
                           port) and skmap/sksv_skmap_module.sv
                           (skmap_module replica) — §9
   tb/vhdl/                VHDL test benches, grouped by protocol: ramface/ (the
@@ -201,7 +202,11 @@ ports of the generated module are typed 2d packed
 0)`: same contiguous layout, lane 0 at the lsb, but the lane is visible in the
 type and indexed `port[ee]`; flag group / trigger / clear ports stay flat bit
 vectors), and the recipe's `ipkg`
-values are module `parameter int`s so the register type expressions of the
+values are emitted as a `<fw_module>_ipkg` package in the same file, ahead of
+the module (the twin of the VHDL `*_ipkg`: toml constants are package
+localparams, they can never change and can be used outside the module, e.g. by
+a test bench top computing a port width); the module imports the package, so
+the register type expressions of the
 recipe (`s{$cdiv(INT_33,5)}`) resolve inside the module.
 
 **SystemVerilog: an input port names its net kind, an internal signal does not.**
@@ -276,7 +281,7 @@ expiry flag (the freeze condition is the same sign-bit trick, on the sum with
 the constant that bounds the count), and **(2) the width must keep every count
 and every guard sum inside the signed range** `[-2^(W-1), 2^(W-1)-1]` (the
 elaboration checks of the modules guarantee it). The carrier is
-`fw/lib/sv/sksv_delay_variable.sv`: the reset hold counter of the option
+`fw/lib/sv/delay/sksv_delay_variable.sv`: the reset hold counter of the option
 (loaded `LATENCY - 1`, the hold is the non-negative counts, it freezes on the
 first negative) and the push counter `wr_cnt` (down from 0, the valid test is
 the msb of `wr_cnt + rd_dist - 1`, it freezes on the negative of its sum with
@@ -419,8 +424,9 @@ by loosening the test.
 
 ## 9. Work in progress — do not treat as API
 
-- `fw/lib/sv/` (`pkg/sksv_basic_pkg.sv`, the general modules `sksv_delay_fixed` /
-  `sksv_mux_1hot` / `sksv_reduce_bitwise_tree` / `sksv_reduce_num_tree` at the top level,
+- `fw/lib/sv/` (`pkg/sksv_basic_pkg.sv`, the general modules `sksv_mux_1hot` /
+  `sksv_reduce_bitwise_tree` / `sksv_reduce_num_tree` at the top level and the
+  delay lines `delay/sksv_delay_fixed` / `delay/sksv_delay_variable`,
   `ramface/sksv_ramface_*`, `skmap/sksv_skmap_module.sv`), the SV backend (`pip/skmap/src/skmap/code_generator_sv.py`,
   `pip/skmap/src/generate_sv.py`) and `fw/tb/sv/`: SystemVerilog port of
   ramface / `skmap_module`. Every unit carries the `sksv_` prefix, the modules of

@@ -36,7 +36,10 @@
 module tb_skmap_recipe_cocotb_top
   import sksv_basic_pkg::*;
   import sksv_ramface_pkg::*;
-  import sksv_skmap_pkg::*; #(
+  import sksv_skmap_pkg::*;
+  // the ipkg package of the generated module (same file as the module, the
+  // recipe constants can not change and are used here for the port widths)
+  import recipe_test_bench_module_ipkg::*; #(
   // the ramface bus (the RAMFACE_* generics of the vhdl testbench)
   parameter int unsigned BASE_ADDR              = 0,
   parameter int unsigned RAMFACE_ADDR_W         = 12,
@@ -70,10 +73,7 @@ module tb_skmap_recipe_cocotb_top
   // hands a -G value as a 32 bit constant, so the 1 bit ones keep the default
   // of this top, the values the vhdl testbench passes)
   parameter logic [1-1:0] BIT_BOOL_RW_INIT      = 1'b1,
-  parameter int          REGS_WT_INIT           = 15,
-  // the ipkg value the width of reg_s_rc is computed from ({INT_33} in the
-  // recipe, its k type is s{$cdiv(INT_33,5)})
-  parameter int unsigned INT_33                 = 33
+  parameter int          REGS_WT_INIT           = 15
 ) (
   input  wire logic clk_i,
   input  wire logic ramface_ce_i,
@@ -116,7 +116,7 @@ module tb_skmap_recipe_cocotb_top
   // unpacked lane arrays, see the comment at the top of the file
   input  wire logic [RO_VAL_W-1:0]                     regs_ro_i [RO_LEN==0 ? 1 : RO_LEN],
   input  wire logic [RW_VAL_W-1:0]                     regs_rc_i [RW_LEN==0 ? 1 : RW_LEN],
-  input  wire logic [sksv_basic_pkg::ceil_div(INT_33, 5)-1:0] reg_s_rc_i,
+  input  wire logic [sksv_basic_pkg::ceil_div(INT_33, 5)-1:0] reg_s_rc_i, // INT_33 from the ipkg package (k type s{$cdiv(INT_33,5)})
   input  wire logic                                    debug_flag0_i,
   input  wire logic                                    info_flag1_i,
   input  wire logic                                    warn_flag2_i,
