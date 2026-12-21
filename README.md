@@ -302,7 +302,7 @@ unless `-x` / `--allow-unknown` builds it as a raw unknown module.
 | `pip/regio_ui` | Textual TUI proxy that logs **every** regio operation between a device and its clients, and can inject new ones | [README](pip/regio_ui/README.md) |
 | `pip/skmap_plot_regs` | pyqtgraph plot of registers / vector lanes against time | [README](pip/skmap_plot_regs/README.md) |
 | `fw/lib/vhdl` | the firmware library: `ramface`, `skmap_module`, packages, AXI4 bridge | `hdldepends.toml` |
-| `fw/lib/sv` | the SystemVerilog port: `pkg/sksv_basic_pkg.sv`, the general modules (`sksv_delay_fixed`, `sksv_mux_1hot`, `sksv_reduce_*_tree`), the `ramface/` protocol modules (`sksv_ramface_*`) and `skmap/sksv_skmap_module.sv` | `agent.md` §9 |
+| `fw/lib/sv` | the SystemVerilog port: `pkg/sksv_basic_pkg.sv`, the general modules (`sksv_mux_1hot`, `sksv_reduce_*_tree`, the delay lines under `delay/`), the `ramface/` protocol modules (`sksv_ramface_*`) and `skmap/sksv_skmap_module.sv` | `agent.md` §9 |
 | `sw/lib/cpp` | the C++ runtimes and the `skmap` / `regio_op` apps | `sw/test/` |
 | `fw/tb`, `sw/test`, `pip/*/tests`, `test/data` | cocotb test benches (VHDL and verilated), hermetic app regressions, captured register images | `agent.md` |
 

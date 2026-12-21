@@ -27,7 +27,7 @@ VERILATOR_ARGS="
   --top-module $TOP
   $LIB_SV/pkg/sksv_basic_pkg.sv
   $LIB/sksv_ramface_pkg.sv
-  $LIB_SV/sksv_delay_fixed.sv
+  $LIB_SV/delay/sksv_delay_fixed.sv
   $LIB_SV/sksv_reduce_bitwise_tree.sv
   $LIB_SV/sksv_reduce_num_tree.sv
   $LIB_SV/sksv_mux_1hot.sv

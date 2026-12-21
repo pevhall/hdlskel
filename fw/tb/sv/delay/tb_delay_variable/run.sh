@@ -54,7 +54,7 @@ VERILATOR_ARGS="
   $LIB_SV/ram/ram_pkg.sv
   $LIB_SV/fifo/sksv_fifo_fwft.sv
   $LIB_SV/ram/ram_2port_simple.sv
-  $LIB_SV/sksv_delay_variable.sv
+  $LIB_SV/delay/sksv_delay_variable.sv
   $TOP.sv
   tb_main.cpp
 "

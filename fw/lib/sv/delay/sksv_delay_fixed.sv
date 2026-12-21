@@ -3,7 +3,7 @@
 // DELAY register stages (gated by ce_i) of a DATA_W wide word.
 //
 // A general purpose module (it knows nothing about the ramface protocol), so it
-// lives in fw/lib/sv and not in fw/lib/sv/ramface.
+// lives in the general library under fw/lib/sv/delay, not in fw/lib/sv/ramface.
 
 `default_nettype none
 

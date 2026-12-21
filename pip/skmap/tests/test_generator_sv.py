@@ -30,7 +30,8 @@ SV_LIB = ROOT / 'fw' / 'lib' / 'sv'
 # test benches under fw/tb/sv, in package first order)
 SV_FILES = ([SV_LIB / 'pkg' / 'sksv_basic_pkg.sv'] +
             [SV_LIB / 'ramface' / 'sksv_ramface_pkg.sv'] +
-            [SV_LIB / name for name in ('sksv_delay_fixed.sv', 'sksv_reduce_bitwise_tree.sv',
+            [SV_LIB / 'delay' / 'sksv_delay_fixed.sv'] +
+            [SV_LIB / name for name in ('sksv_reduce_bitwise_tree.sv',
                                         'sksv_reduce_num_tree.sv', 'sksv_mux_1hot.sv')] +
             [SV_LIB / 'ramface' / name for name in (
                 'sksv_ramface_rqst_local_decode.sv', 'sksv_ramface_map_local.sv',
@@ -91,6 +92,28 @@ def test_addr_bytes_localparams(tmp_path : Path):
     # the bit positions of the variable registers in the region image
     for name in ('BIT_ro_v', 'BIT_rw_v', 'BIT_wt_v', 'BIT_rc_v', 'BIT_flags_v'):
         assert f'localparam int unsigned {name} =' in src, name
+
+def test_ipkg_package_before_the_module(tmp_path : Path):
+    # the ipkg values are emitted in a <fw_module>_ipkg package in the same
+    # file, before the module (the twin of the vhdl): toml constants are
+    # package localparams, they can never change and can be used outside the
+    # module, which imports the package in its header
+    src     = sv_source(tmp_path)
+    pkg_pos = src.index('package sv_test_module_ipkg;')
+    end_pos = src.index('endpackage')
+    mod_pos = src.index('module sv_test_module\n')
+    assert pkg_pos < end_pos < mod_pos
+    # the module imports the package in its header, ahead of the # parameter
+    # list (the import list of the module scope comes after the module name)
+    assert 'import sv_test_module_ipkg::*;' in src[mod_pos:src.index('#(', mod_pos)]
+    # the ipkg value is a package localparam, not an overridable parameter
+    pkg = src[pkg_pos:end_pos]
+    assert 'localparam int LEN = 3;' in pkg
+    assert 'parameter int LEN' not in src
+    # the size reservations of fw_opts live in the package too (the vhdl ipkg
+    # constants), the module body resolves them over the import
+    assert 'localparam int unsigned SKMAP_SIZE_RESERVED' in pkg
+    assert 'localparam int unsigned SKMAP_SIZE_RESERVED' not in src[end_pos:]
 
 def test_access_signals(tmp_path : Path):
     src = sv_source(tmp_path)

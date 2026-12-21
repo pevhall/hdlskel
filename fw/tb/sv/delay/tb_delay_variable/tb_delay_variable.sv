@@ -1,5 +1,5 @@
 // tb_delay_variable.sv
-// Testbench of sksv_delay_variable (fw/lib/sv/sksv_delay_variable.sv).
+// Testbench of sksv_delay_variable (fw/lib/sv/delay/sksv_delay_variable.sv).
 //
 // Three instances cover the resolution matrix and the delay law
 // (DELAY = DELAY_FIXED + ctrl, the module header):
