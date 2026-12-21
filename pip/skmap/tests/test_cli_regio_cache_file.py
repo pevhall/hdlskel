@@ -65,6 +65,29 @@ def test_the_read_option_writes_a_file_of_the_whole_tree(tmp_path : Path, capsys
     assert cache.region_ranges(), 'the file has regions'
 
 
+def test_tree_all_adds_the_external_memories_to_the_file(tmp_path : Path, capsys):
+    """--tree-all reads the tree AND the external memories, so their regions
+    go into the cache file too (without it they are skipped with a warning)"""
+    plain = tmp_path / 'plain.skmapcache'
+    run(['--read-into-regio-cache-file', str(plain)])
+    capsys.readouterr()
+
+    full = tmp_path / 'full.skmapcache'
+    run(['--tree-all', '--read-into-regio-cache-file', str(full)])
+    printed = capsys.readouterr().out
+    assert f'Write skmap file: {full}' in printed
+    assert 'mem_rw' in printed, '--tree-all traverses the memories too'
+
+    # the memories of the module (mem_rw rw at 0x100, 128 B, and mem_ro ro
+    # at 0x200, 32 B) are in the --tree-all file and not in the plain one
+    def covers(path : Path, addr : int, size : int) -> bool:
+        return any(a <= addr and addr + size <= a + s for a, s in load_cache(path).region_ranges())
+
+    assert not covers(plain, 0x100, 128), 'without --tree-all the memory is skipped'
+    assert covers(full, 0x100, 128), 'mem_rw is in the --tree-all file'
+    assert covers(full, 0x200, 32),  'mem_ro is in the --tree-all file'
+
+
 def test_the_write_option_reports_the_overlap_and_writes(tmp_path : Path, capsys):
     snapshot = tmp_path / 'snapshot.skmapcache'
     run(['--read-into-regio-cache-file', str(snapshot)])

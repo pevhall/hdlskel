@@ -61,6 +61,16 @@ def parse_args_skmap_cli_main(parser : Optional[argparse.ArgumentParser] = None,
     )
 
     parser.add_argument(
+        "--tree-all",
+        action="store_true",
+        help="Traverse the tree AND all the ExternalMem under the modules: the "
+             "external memories are read into the module caches, so in "
+             "conjunction with --read-into-regio-cache-file their regions are "
+             "written into the cache file too (without it, only the heads, "
+             "constants and variables go in)"
+    )
+
+    parser.add_argument(
         "-s", "--asserts",
         action="store_true",
         help="print asserts"
@@ -90,7 +100,9 @@ def parse_args_skmap_cli_main(parser : Optional[argparse.ArgumentParser] = None,
         metavar="FILE",
         help="Read the modules into a regio cache file (the state of every "
              "module: head, constants, variables and external memories), the "
-             "other way of --write-from-regio-cache-file. Reads the tree"
+             "other way of --write-from-regio-cache-file. Reads the tree. The "
+             "external memories only go in when they have been read, add "
+             "--tree-all to read them too and have their regions in the file"
     )
 
     parser.add_argument(
@@ -187,12 +199,19 @@ async def main(args):
 
     setup_logging(args)
 
+    # --tree-all is --tree and more: the tree is traversed and every external
+    # memory under the modules is read into the module caches, so the cache
+    # file made by --read-into-regio-cache-file has their bytes to write too
+    if getattr(args, 'tree_all', False):
+        args.tree = True
+
     # both cache file options work on every module of the tree
     tree = args.tree \
         or args.read_into_regio_cache_file is not None \
         or args.write_from_regio_cache_file is not None
 
-    module = await make_module_from_args(args, tree, allow_unknowen=args.allow_unknown)
+    module = await make_module_from_args(args, tree, allow_unknowen=args.allow_unknown,
+                                         read_external_mem_cache=getattr(args, 'tree_all', False))
 
     if tree:
         await module.make_tree()
